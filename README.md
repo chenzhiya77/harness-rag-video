@@ -9,6 +9,11 @@
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」、第二章 previz。详见其中的 README |
 | `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧（F1 – F8，以及 v9 的 F8w / F8a / F8b；带标注版 + `_clean` 干净版） |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
+| `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
+
+## 文档
+
+- [第二章「一问到底」设计方案](docs/ch2_design.md)：三个世界、与第一章的「反向」对照、整章节拍、镜头规则、关键帧，以及每一轮的反馈与修改记录。Notion 同步页：[第二章「一问到底」设计方案](https://app.notion.com/p/d743d21e227f43bc94f88e26641c4b78)
 
 ## 运行
 
@@ -18,6 +23,7 @@ cd harness-rag-opening
 npm install
 npm --prefix vendor ci      # three.js 单独放在 vendor/
 npm run studio
+COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–40 s 3D 粗模预演）
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept
