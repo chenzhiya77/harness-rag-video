@@ -619,5 +619,5 @@ if __name__ == '__main__':
         disp = tag(disp, 'F8 · 0:54', '莲根殿堂 —— 藕孔里的 Wiki', scale=sc)
         save(disp, 'out/F8_%s.png' % ('full' if sc >= 1 else 'prev'))
         if sc >= 1:
-            Image.fromarray(to_u8(disp)).save('out/ch2_F8.jpg', quality=92)
+            Image.fromarray(to_u8(disp)).save('out/old/ch2_F8.jpg', quality=92)
     print('done %.1fs' % (time.time() - t0))

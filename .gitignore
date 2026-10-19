@@ -8,6 +8,7 @@ node_modules
 /harness-rag-opening/out/
 /ch2_concept/out/*
 !/ch2_concept/out/ch2_*
+!/ch2_concept/out/old/
 /ch2_concept/out9/*
 !/ch2_concept/out9/ch2_*
 

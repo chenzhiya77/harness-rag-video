@@ -503,6 +503,6 @@ if __name__ == '__main__':
     print({k: (tuple(round(float(x), 1) for x in v) if isinstance(v, (tuple, list)) else v) for k, v in pts.items()})
     dl = annotate7(disp, which, sc, pts)
     if sc >= 0.99:
-        Image.fromarray(to_u8(dl)).save('out/ch2_F6%s_new.jpg' % ('b' if which == 'B' else 'c'), quality=92)
+        Image.fromarray(to_u8(dl)).save('out/old/ch2_F6%s_crescent.jpg' % ('b' if which == 'B' else 'c'), quality=92)
     save(dl, 'out/N6%s_lab.png' % which.lower())
     print('done %.1fs' % (time.time() - t0))

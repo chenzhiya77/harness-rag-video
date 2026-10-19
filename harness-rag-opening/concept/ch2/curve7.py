@@ -212,5 +212,5 @@ for path, tt, lab in thumbs:
     xk, yk = fig.transFigure.inverted().transform((xd, yd))
     fig.add_artist(matplotlib.lines.Line2D([xf, xk], [YB, 0.775], color='#6A6AA0', lw=0.9, ls=(0, (3, 3))))
     fig.add_artist(matplotlib.lines.Line2D([xk, xk], [0.716, yk + 0.008], color='#6A6AA0', lw=0.9, ls=(0, (3, 3))))
-fig.savefig('out/ch2_F6_curve_new.png', facecolor=BG)
+fig.savefig('out/ch2_F6_curve.png', facecolor=BG)
 print('saved')

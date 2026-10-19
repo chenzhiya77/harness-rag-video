@@ -118,5 +118,5 @@ for path, tt, lab, xf in thumbs:
     xd, yd = axp.transData.transform((tt, py))
     xfig, yfig = fig.transFigure.inverted().transform((xd, yd))
     fig.add_artist(matplotlib.lines.Line2D([xfig, xfig], [YB, yfig + 0.011], color='#6A6AA0', lw=0.9, ls=(0, (3, 3))))
-fig.savefig('out/ch2_F6_curve.png', facecolor=BG)
+fig.savefig('out/old/ch2_F6_curve_v1.png', facecolor=BG)
 print('saved')

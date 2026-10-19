@@ -304,7 +304,7 @@
 <details>
 <summary>修改前的 F6</summary>
 
-![旧 F6 · 0:33 冲出云底（第一版，−6°、74° 广角）](../harness-rag-opening/concept/ch2/out/ch2_F6.jpg)
+![旧 F6 · 0:33 冲出云底（第一版，−6°、74° 广角）](../harness-rag-opening/concept/ch2/out/old/ch2_F6.jpg)
 
 <sub>旧 F6 · 0:33 冲出云底（第一版，−6°、74° 广角）</sub>
 
@@ -346,11 +346,11 @@
 <details>
 <summary>这一版的 F6b、F6c（月牙泉）</summary>
 
-![旧 F6b · 0:30 出云 1/9（月牙泉，水面实测约 6%）](../harness-rag-opening/concept/ch2/out/ch2_F6b.jpg)
+![旧 F6b · 0:30 出云 1/9（月牙泉，水面实测约 6%）](../harness-rag-opening/concept/ch2/out/old/ch2_F6b_crescent.jpg)
 
 <sub>旧 F6b · 0:30 出云 1/9（月牙泉，水面实测约 6%）</sub>
 
-![旧 F6c · 0:33 3/4 交棒（月牙泉，水面实测约 45%）](../harness-rag-opening/concept/ch2/out/ch2_F6c.jpg)
+![旧 F6c · 0:33 3/4 交棒（月牙泉，水面实测约 45%）](../harness-rag-opening/concept/ch2/out/old/ch2_F6c_crescent.jpg)
 
 <sub>旧 F6c · 0:33 3/4 交棒（月牙泉，水面实测约 45%）</sub>
 
@@ -380,7 +380,7 @@
 <details>
 <summary>池塘形状的推演过程</summary>
 
-![池塘主体性：同一机位眯眼看明暗（圆塘方案）](../harness-rag-opening/concept/ch2/out/pond_study.png)
+![池塘主体性：同一机位眯眼看明暗（圆塘方案）](../docs/img/ch2_pond_study.png)
 
 <sub>池塘主体性：同一机位眯眼看明暗（圆塘方案）</sub>
 
@@ -443,15 +443,15 @@
 <details>
 <summary>修改前的 F8 和第一版 F8a、F8b</summary>
 
-![旧 F8 · 0:54 莲根殿堂（第一版：一节藕里每孔一页 Wiki）](../harness-rag-opening/concept/ch2/out/ch2_F8.jpg)
+![旧 F8 · 0:54 莲根殿堂（第一版：一节藕里每孔一页 Wiki）](../harness-rag-opening/concept/ch2/out/old/ch2_F8.jpg)
 
 <sub>旧 F8 · 0:54 莲根殿堂（第一版：一节藕里每孔一页 Wiki）</sub>
 
-![旧 F8a · 0:52 入殿（藕全部闭合，鸟准备啄开）](../docs/img/ch2_F8a_v8.jpg)
+![旧 F8a · 0:52 入殿（藕全部闭合，鸟准备啄开）](../harness-rag-opening/concept/ch2/out/old/ch2_F8a_v8.jpg)
 
 <sub>旧 F8a · 0:52 入殿（藕全部闭合，鸟准备啄开）</sub>
 
-![旧 F8b · 0:54 开藕（鸟啄断，断面转向镜头）](../docs/img/ch2_F8b_v8.jpg)
+![旧 F8b · 0:54 开藕（鸟啄断，断面转向镜头）](../harness-rag-opening/concept/ch2/out/old/ch2_F8b_v8.jpg)
 
 <sub>旧 F8b · 0:54 开藕（鸟啄断，断面转向镜头）</sub>
 
@@ -478,8 +478,8 @@
 
 ## 12. 文件位置
 
-- 当前概念帧：`harness-rag-opening/concept/ch2/out/` 里的 `ch2_F1`–`ch2_F5`、`ch2_F6a`、`ch2_F6b_bend`、`ch2_F6c_bend`、`ch2_F6_curve`、`ch2_F7`、`ch2_F8w_v9`、`ch2_F8a_v9`、`ch2_F8b_v9`（`_clean` 是不带标注的干净版）
-- 旧版概念帧：同一目录下的 `ch2_F6`、`ch2_F6b`、`ch2_F6c`、`ch2_F8` 和 `old/`（带 `_new` 后缀的几张和同名不带后缀的是同一张图）
+- 当前概念帧：`harness-rag-opening/concept/ch2/out/`，只放当前版（F6b、F6c 用的是 `_bend` 河湾版；`_clean` 是不带标注的干净版）
+- 旧版概念帧：`harness-rag-opening/concept/ch2/out/old/`，每张是哪一版、在哪一轮被替换，见其中的 `README.md`
 - 设计过程中的对比图、反馈草图：`docs/img/`
 - 概念帧渲染脚本：`ch2_concept/`
 - Remotion 工程（开场、第一章、第二章 previz）：`harness-rag-opening/`

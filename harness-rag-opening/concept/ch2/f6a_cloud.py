@@ -248,5 +248,5 @@ if __name__ == '__main__':
     dl = annotate_a(disp, sc, pts)
     save(dl, 'out/N6a_lab.png')
     if sc >= 0.99:
-        Image.fromarray(to_u8(dl)).save('out/ch2_F6a_new.jpg', quality=92)
+        Image.fromarray(to_u8(dl)).save('out/ch2_F6a.jpg', quality=92)
     print('done %.1fs' % (time.time() - t0))
