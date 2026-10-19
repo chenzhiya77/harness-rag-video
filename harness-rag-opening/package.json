@@ -1,0 +1,33 @@
+{
+  "name": "harness-rag-opening",
+  "version": "1.0.0",
+  "private": true,
+  "description": "什么是 Harness RAG ？这是一场关于知识的旅程 — Remotion opening (duck + horse + 拉幕 → Chapter 01 入库流程)；Opening = 暮光原野，OpeningDesert = 夜 · 大漠旷野",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Opening out/opening.mp4 --concurrency=1",
+    "render:desert": "remotion render src/index.ts OpeningDesert out/opening-desert.mp4 --concurrency=1",
+    "render:node": "node scripts/render.mjs out/opening.mp4",
+    "render:desert:node": "COMP=OpeningDesert node scripts/render.mjs out/opening-desert.mp4",
+    "stills": "npx esbuild src/lib/timeline.ts --bundle --format=esm --platform=node --outfile=out/timeline.mjs && node scripts/stills.mjs out/stills 0.6 2.35 3.0 4.766 4.9 6.0 8.0",
+    "events": "tsx scripts/events.ts",
+    "sfx": "tsx scripts/events.ts && python3 scripts/sfx.py",
+    "sfx:desert": "tsx scripts/events.ts && THEME=desert python3 scripts/sfx.py",
+    "sky:desert": "python3 scripts/desert_sky.py",
+    "sfx:ch1": "tsx scripts/events_ch1.ts && python3 scripts/sfx_ch1.py",
+    "render:ch1": "COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.454",
+    "@remotion/cli": "4.0.454",
+    "@remotion/renderer": "4.0.454",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "remotion": "4.0.454"
+  },
+  "devDependencies": {
+    "esbuild": "*",
+    "tsx": "*",
+    "typescript": "^5.6.0"
+  }
+}
