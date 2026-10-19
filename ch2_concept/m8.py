@@ -78,12 +78,14 @@ Y0 = LEAF_H + 0.15
 TUP = math.sqrt(2 * (A[2] - Y0) / G); VY0 = G * TUP; VS0 = A[0] / TUP
 TA = float(tau(TL)) + TUP                   # story time of the apex
 tA = float(untau(TA))                       # screen time of the apex
-# F8w (uw9): camera 7.0 m from the leaf, leaf 37 deg right of the axis, moon 17 deg right; entry 1.7 m ahead, 0.34 m left
+# F8w (uw9): camera 7.0 m from the leaf, leaf 37 deg right of the axis, moon 17 deg right; entry 3.4 m ahead, 0.68 m left
+# (same ray as the v9 concept's 1.7 / 0.34 m; at 3.4 m the 1.5 m bird spans ~12% of the frame width, as drawn in F8w)
 C_W = np.array([-7.0 * math.cos(math.radians(20)), -7.0 * math.sin(math.radians(20)), 0.10])
 PHI_W, PIT_W, VF_W = -17.0, -12.0, 90.0
 _fw = np.array([math.cos(math.radians(PHI_W)), math.sin(math.radians(PHI_W))])
 _lw = np.array([math.sin(math.radians(PHI_W)), -math.cos(math.radians(PHI_W))])
-E = np.array([*(C_W[:2] + 1.7 * _fw + 0.34 * _lw), 0.0])
+E_D = 3.4
+E = np.array([*(C_W[:2] + E_D * _fw + 0.2 * E_D * _lw), 0.0])
 TENT = 49.50                                # bird's centre crosses the surface = F8w (half in, half out)
 BZ = [A, A + np.array([1.6, -0.25, 0.45]), E + np.array([0.45, 0.55, 2.3]), E]
 def bez(u):
@@ -115,7 +117,7 @@ def bird_pos(t):
     sd = np.interp(xd, _x, _gs) * KDIVE * TDIVE
     out[dv] = bez(np.interp(sd, _bs, _uu))
     # under water: the plunge slows, 字迹 re-wind into a fish, which swims to the root face
-    wk = [(TENT, E), (49.70, E + [0.05, 0.20, -1.10]), (50.20, [-4.95, -2.30, -1.75]), (TA8, [-4.63, -0.33, -2.65]),
+    wk = [(TENT, E), (49.70, E + [0.05, 0.20, -1.10]), (50.20, [-3.90, -2.50, -1.70]), (TA8, [-4.63, -0.33, -2.65]),
           (52.30, [-2.85, -0.55, -4.05]), (52.55, [-2.55, -0.75, -4.18]), (53.30, [-1.95, -1.50, -4.08]),
           (TB8, [-1.07, -2.67, -3.96]), (56.0, [-0.90, -2.90, -3.80]), (TE, [-0.90, -2.90, -3.70])]
     uw = t > TENT
