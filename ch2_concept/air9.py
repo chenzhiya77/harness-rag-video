@@ -38,8 +38,10 @@ def tree_profile(n=8192, seed=5):
     return az.astype(np.float32), el.astype(np.float32)
 
 class AirScene:
-    def __init__(s, W, TX, cam, seed=5):
+    def __init__(s, W, TX, cam, seed=5, dune=None):
         s.W, s.TX, s.cam = W, TX, cam
+        s.dune = dune                                   # dune10.DuneEnv (F8w v10: 鸣沙山 ridge + campfire), None = v9 far shore
+        s.fp = math.degrees(1.0 / cam.F)                # pixel footprint (deg) of the primary rays
         s.sky = TX['sky']
         s.taz, s.tel = tree_profile(seed=seed)
         s.tnoise = ntile(512, 1.6, seed + 1, 4)
@@ -54,10 +56,12 @@ class AirScene:
         s.rng = np.random.default_rng(seed + 9)
 
     # ------------------------------------------------------------ sky + trees + mist for rays leaving height h0
-    def sky_full(s, Dd, h0=0.0, mist=True):
+    def sky_full(s, Dd, h0=0.0, mist=True, fp=None):
         y = np.clip(Dd[:, 1], -1, 1)
         el = np.degrees(np.arcsin(y)); az = np.degrees(np.arctan2(Dd[:, 0], Dd[:, 2]))
         col = sky_lookup(s.sky, Dd)
+        if s.dune is not None:
+            col, dal, ddist = s.dune.composite(col, az, el, s.fp if fp is None else fp)
         te = np.interp(az, s.taz, s.tel)
         tr = smooth(te + 0.05, te - 0.05, el)
         # tree mass: very dark, faintly moonlit crowns, smoky texture
@@ -69,6 +73,7 @@ class AirScene:
         if mist:
             yy = np.maximum(y, 0.004)
             dist = np.where(tr > 0.5, SHORE / np.maximum(np.cos(np.radians(el)), 0.2), 1e4)
+            if s.dune is not None: dist = np.where((tr <= 0.5) & (dal > 0.5), ddist, dist)
             tau = MIST_RHO * MIST_H / yy * math.exp(-h0 / MIST_H) * (1 - np.exp(-np.minimum(dist * yy / MIST_H, 60)))
             # extra low haze band hugging the far water
             tau = tau + 0.9 * np.exp(-np.maximum(el, 0) / 0.6) * smooth(1.5, 0.0, el)
@@ -115,7 +120,7 @@ class AirScene:
         R = Dd + 2 * cosi[:, None] * n
         R[:, 1] = np.maximum(R[:, 1], 0.003); R = nz(R)
         F = F0W + (1 - F0W) * (1 - cosi) ** 5
-        refl = s.sky_full(R, 0.0)
+        refl = s.sky_full(R, 0.0, fp=0.30)
         trans = hexlin('#0C2E31')[None] * 0.05
         return refl, F, trans, R, n
 
