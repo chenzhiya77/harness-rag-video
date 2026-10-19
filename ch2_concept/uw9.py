@@ -19,8 +19,8 @@ def dvec(el, az):
 MOON_AIR = dvec(MOON_EL, MOON_AZ)
 EW = math.degrees(math.acos(math.cos(math.radians(MOON_EL)) / NEFF))
 LW = dvec(EW, MOON_AZ)                        # toward the moon as seen from under water
-SIG_T = np.array([0.30, 0.150, 0.135], np.float32)
-SIG_S = np.array([0.045, 0.090, 0.098], np.float32)
+SIG_T = np.array([0.26, 0.120, 0.110], np.float32)
+SIG_S = np.array([0.040, 0.075, 0.082], np.float32)
 P_ = dict(moon=2.6, amb=1.0, caus=0.9, fog_amb=1.0, shaft=1.0)
 MOON_E = hexlin('#C9DDF5')
 AMB_TOP, AMB_BOT = hexlin('#4A8C96') * 0.085, hexlin('#2A4A46') * 0.040
@@ -62,8 +62,8 @@ def sky_tex(stars02=True, seed=4, W=4096, H=1024):
     st = cv2.GaussianBlur(st, (0, 0), 0.7)
     col += (hexlin('#DCE6FF') * 1.0)[None, None] * (st * 0.9)[..., None] * smoothstep(0.0, 6.0, np.degrees(E))[..., None]
     # moon disc (big, stylised) with soft limb
-    md = smoothstep(1.55, 1.30, ang)
-    col = col * (1 - md[..., None]) + hexlin('#FFF4DC')[None, None] * (22.0 * md * (0.85 + 0.15 * smoothstep(1.5, 0.0, ang)))[..., None]
+    md = smoothstep(2.1, 1.8, ang)
+    col = col * (1 - md[..., None]) + hexlin('#FFF4DC')[None, None] * (22.0 * md * (0.85 + 0.15 * smoothstep(2.0, 0.0, ang)))[..., None]
     if stars02:
         for (el2, az2, k) in ((24.0, -27.0, 1.0), (29.0, 9.0, 1.0)):     # #02, #07: golden chunk stars
             dd = dvec(el2, az2).astype(np.float32)
@@ -97,7 +97,7 @@ def caustic_tile(N=512, T=5.0, seed=8, k=1.0):
             px = (xx + ox + gx * 2.6 * k) % N; py = (yy + oy + gz * 2.6 * k) % N
             np.add.at(acc, (py.astype(np.int32) * N + px.astype(np.int32)).ravel(), 1.0)
     c = acc.reshape(N, N)
-    c = cv2.GaussianBlur(c, (0, 0), 0.9, borderType=cv2.BORDER_WRAP)
+    p = 8; c = cv2.GaussianBlur(np.pad(c, p, mode='wrap'), (0, 0), 0.9)[p:-p, p:-p]
     return (c / c.mean()).astype(np.float32), T
 
 def noise_tile(N, beta, seed, kmin=1.0):
@@ -127,7 +127,7 @@ def seg_dist2d(a, b):
     return min(ps(a0, b0, b1), ps(a1, b0, b1), ps(b0, a0, a1), ps(b1, a0, a1))
 
 def build_world(layout, seed=7, region=(-24, 24, -8, 46), aisle=(1.35, 13.5), clear=(), leaf_r=(0.55, 1.15),
-                seg_zone=(13.0, 24.0), cover=0.62):
+                seg_zone=(13.0, 24.0), cover=0.62, leaf_aisle=None):
     """layout: list of hand-placed segments (dict(C, u, L, r, name, kind, leaf=(x, z, R) optional))"""
     rng = np.random.default_rng(seed)
     segs, leaves, stems = [], [], []
@@ -135,13 +135,16 @@ def build_world(layout, seed=7, region=(-24, 24, -8, 46), aisle=(1.35, 13.5), cl
     used = set(s['name'] for s in layout)
     names = [n for n in names if n not in used]
     for s in layout:
-        sg = seg_make(s['C'], s['u'], s['L'], s['r'], s['name'], s.get('kind', 'n'), yc=s['r'] * 0.52, seed=len(segs) + 3)
+        sg = seg_make(s['C'], s['u'], s['L'], s['r'], s['name'], s.get('kind', 'n'), yc=s.get('yc', s['r'] * 0.52), seed=len(segs) + 3)
         sg['label'] = s.get('label', True); segs.append(sg)
         lx, lz, lR = s.get('leaf', (sg['A'][0] + rng.normal(0, 0.15), sg['A'][2] + rng.normal(0, 0.15), rng.uniform(*leaf_r)))
         leaves.append(dict(x=lx, z=lz, R=lR, rot=rng.uniform(0, 6.28), kind=sg['kind'], name=sg['name'], seg=len(segs) - 1))
     X0, X1, Z0, Z1 = region
     def in_aisle(x, z, R=0.0):
         return abs(x) < aisle[0] + R * 0.3 and z < aisle[1]
+    la = leaf_aisle if leaf_aisle is not None else aisle
+    def in_laisle(x, z, R=0.0):
+        return abs(x) < la[0] + R * 0.3 and z < la[1]
     def clear_hit(x, z, R):
         return any(math.hypot(x - cx, z - cz) < cr + R * 0.6 for (cx, cz, cr) in clear)
     # poisson-ish leaf field
@@ -150,7 +153,7 @@ def build_world(layout, seed=7, region=(-24, 24, -8, 46), aisle=(1.35, 13.5), cl
     while len(leaves) < target_n and tries < target_n * 40:
         tries += 1
         x, z = rng.uniform(X0, X1), rng.uniform(Z0, Z1); R = rng.uniform(*leaf_r) * (1.0 + 0.35 * (z > 20))
-        if in_aisle(x, z, R) or clear_hit(x, z, R): continue
+        if in_laisle(x, z, R) or clear_hit(x, z, R): continue
         if any(math.hypot(x - l['x'], z - l['z']) < (R + l['R']) * 0.78 for l in leaves[-400:]): continue
         if any(math.hypot(x - l['x'], z - l['z']) < (R + l['R']) * 0.78 for l in leaves[:len(layout)]): continue
         leaves.append(dict(x=x, z=z, R=R, rot=rng.uniform(0, 6.28), kind='n', name=None, seg=-1))
