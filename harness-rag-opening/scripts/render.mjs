@@ -1,4 +1,4 @@
-// Full render: node scripts/render.mjs [out.mp4]   (BUNDLE=out/bundle to reuse a bundle)
+// Full render: node scripts/render.mjs [out.mp4]   (BUNDLE=out/bundle to reuse a bundle, RANGE=540-720 for a frame range)
 import {bundle} from '@remotion/bundler';
 import {renderMedia, selectComposition, openBrowser} from '@remotion/renderer';
 import path from 'node:path';
@@ -15,6 +15,7 @@ const t0 = Date.now();
 let last = -1;
 await renderMedia({
   composition, serveUrl, codec: 'h264', crf: 19, outputLocation: out,
+  ...(process.env.RANGE ? {frameRange: process.env.RANGE.split('-').map(Number)} : {}),
   concurrency: Number(process.env.CONC || 1), scale: Number(process.env.SCALE || 1), imageFormat: 'jpeg', jpegQuality: 92,
   puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error',
   onProgress: ({renderedFrames, encodedFrames, stitchStage}) => {
