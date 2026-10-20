@@ -26,6 +26,9 @@
   - 输出：ch2_F8w_v10.jpg / ch2_F8w_v10_clean.jpg；v9 移到 out/old/
   - 已写好：ch2_concept/dune10.py（沙脊环境图 + 篝火 + 烟）；air9.py 加可选参数 `dune=`（默认不开，其他帧不受影响）
   - 下一步：调色（沙脊暗面、月光面、脊线亮边）→ f9w_base.py 接上 dune10 → 1.0 出图
+  - ⚠️ af95f10 已推送之后的调色改动未提交、已丢失：air9.py 加 `tree_profile(..., hills=)` 并把岸边改 30 m；
+    dune10.py 的 `SAND_AMB` 提到 `#3A4268` 并调环境光；预览在 running 状态被取消。仓库仍是旧版（`#2A3054`、
+    无 `hills=` 参数）；重放命令见 `docs/chat-archive/2026-10-17_2026-10-20/notion_chat_final_segment.md` seq 13512 / 13526
 - [ ] 目标 4：previz 立叶 + 潭心挖深
 - [ ] 重出 curve8 / layout8（缩略图换 F8w v10，⚠ 注释改成已解决）
 - [ ] 目标 3 + 5：docs/ch2_design.md、Notion 设计页
