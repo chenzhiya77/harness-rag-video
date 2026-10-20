@@ -55,8 +55,9 @@
       world.ts：立叶画成浅漏斗形叶面 + 叶柄。核对：35 s 以前鸟的位置差 ≤2 cm、朝向差 ≤0.2°；36.0 鸟离镜头 18.9 m（原 19.9），
       40.0 鸟占画宽 10.6%（原 9.8%，和 m8 的 40 s 起点一致）；岸线和陆地高度逐位不变 → F8w 远景（dune10）和 sketch8 不受影响
       （环境图差 ≤4e-7）。静帧渲染用 `GL=swangle`（沙盒没有 GPU，angle 建不了 WebGL）
-- [ ] 重出 curve8 / layout8（缩略图换 F8w v10，⚠ 注释改成已解决） ← 进行中
-- [ ] 目标 3 + 5：docs/ch2_design.md、Notion 设计页
+- [x] 重出 curve8 / layout8（缩略图换 F8w v10，⚠ 注释改成已解决）
+  - ✅ curve8：F8w 缩略图换 v10，入水注释改「和概念图一致」；layout8：三条 ⚠ 改成绿色 ✓，泥面标「= previz v5 潭心」、立叶标「previz v5 已立起来」；两张图同步到 harness-rag-opening/concept/ch2/out/
+- [ ] 目标 3 + 5：docs/ch2_design.md、Notion 设计页 ← 进行中
 - [ ] 最终提交推送
 
 ## 沙盒重置后怎么恢复

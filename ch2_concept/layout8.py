@@ -42,7 +42,7 @@ ax.axhspan(-m8.DEPTH, 0, color='#0F3442', alpha=0.85, lw=0, zorder=0)
 ax.axhspan(Y0, -m8.DEPTH, color='#3B3129', alpha=0.95, lw=0, zorder=0)
 ax.axhline(0, color='#58B7CC', lw=1.4, zorder=1)
 ax.text(S0 + 0.15, -0.12, '水面 0', fontproperties=fr, fontsize=10, color='#58B7CC', va='top')
-ax.text(S0 + 0.15, -m8.DEPTH - 0.12, '泥面 −4.6（previz 潭底只有 −1.2，潭心要挖深）', fontproperties=fr, fontsize=9.5, color='#C9A98A', va='top')
+ax.text(S0 + 0.15, -m8.DEPTH - 0.12, '泥面 −4.6（= previz v5 潭心）', fontproperties=fr, fontsize=9.5, color='#C9A98A', va='top')
 for s_, l_, r_ in zip(S.LS, S.LL, S.LR):
     if abs(l_) < 1.6 and S0 < s_ < S1 and abs(s_) + abs(l_) > 0.3:
         ax.plot([s_ - r_, s_ + r_], [0.03, 0.03], color='#3F7F5E', lw=3.2, solid_capstyle='butt', zorder=2)
@@ -62,7 +62,7 @@ def leaf_shape(t, **kw):
             alpha=kw.get('alpha', 1), ls=kw.get('ls', '-'), zorder=kw.get('zorder', 4))
 leaf_shape(45.55, color='#4FA3B8', lw=2.6, alpha=0.75, ls=(0, (3, 2)), zorder=4)
 leaf_shape(44.0, color=CYAN, lw=3.4, zorder=5)
-ax.annotate('「玄奘」立叶 1.05 m\n（previz 里要立起来）', (0.75, 1.25), (4.3, 1.9), fontproperties=fmd, fontsize=10, color=CYAN,
+ax.annotate('「玄奘」立叶 1.05 m\n（previz v5 已立起来）', (0.75, 1.25), (4.3, 1.9), fontproperties=fmd, fontsize=10, color=CYAN,
             arrowprops=dict(arrowstyle='-', color=CYAN, lw=0.8, alpha=0.7), va='center')
 ax.annotate('虚线 = 45.55 压弯：叶面压到 0.43 m、\n往镜头退 0.55 m；45.7 回弹出手', (-0.75, 0.42), (1.6, 0.75), fontproperties=fr, fontsize=9.2,
             color='#8FD3E4', arrowprops=dict(arrowstyle='-', color='#8FD3E4', lw=0.8, alpha=0.7), va='bottom')
@@ -204,11 +204,11 @@ for j, (t_, nm) in enumerate(KT):
     for x_, v_ in zip(cols, vals):
         fig.text(x_, y_, v_, fontproperties=fmd if x_ == cols[0] else fr, fontsize=10.5, color=AMBER if 'F8' in nm else TXT, va='top')
 ny_ = ty - 0.025 - len(KT) * 0.0188 - 0.006
-notes = ['⚠ F8w：这个机位看过去月亮离沙山脊只有 ≈3°，篝火紧挨月亮；概念图里月亮下面是低矮远山',
-         '⚠ F8w：入水点离镜头 1.7 m，鸟应占画宽 ≈24%（概念图约 12%）',
-         '⚠ F8a → F8b 断面是由正对转到斜 38°（长宽比 0.93 → 0.79），和设计稿「窄椭圆转正圆」相反']
+notes = ['✓ F8w v10：远景改成鸣沙山沙脊 + 篝火（月亮刚升过脊线 ≈3°），和这个机位一致',
+         '✓ F8w：入水点移到 3.4 m，鸟 ≈12% 画宽，和概念图一致',
+         '✓ F8a → F8b 断面由远及近、从正对转到斜 38°（长宽比 0.93 → 0.79），设计稿已改']
 for k_, n_ in enumerate(notes):
-    fig.text(0.548, ny_ - k_ * 0.0185, n_, fontproperties=fr, fontsize=10.5, color=ROSE, va='top')
+    fig.text(0.548, ny_ - k_ * 0.0185, n_, fontproperties=fr, fontsize=10.5, color=GREEN, va='top')
 
 # ================================================================== composition strip (model sketches)
 TS = [(40.0, '正俯视慢推'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.0, '出手 · 上升'), (46.6, '月亮入画 · 慢放'), (m8.tA, '顶点：鸟压月'),
