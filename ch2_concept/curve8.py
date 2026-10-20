@@ -174,7 +174,7 @@ for tx in leg.get_texts(): tx.set_color(TXT); tx.set_fontproperties(fr)
 fT = ImageFont.truetype(FM, 34); fS = ImageFont.truetype(FR, 26)
 def sk(x): return S.render(x, 960, 540, label='模型示意 · 待出', font=fT, small=fS)
 TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (sk(m8.tA), m8.tA, '0:47.3　顶点：鸟压月', TXT),
-      (Image.open(CO + 'ch2_F8w_v9_clean.jpg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
+      (Image.open(CO + 'ch2_F8w_v10_clean.jpg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
       (sk(52.6), 52.6, '0:52.6　显影', TXT), (Image.open(CO + 'ch2_F8b_v9_clean.jpg'), m8.TB8, 'F8b · 0:54　读', AMBER)]
 YB, n = 0.80, len(TH); TW_ = 0.142; gapx = (0.985 - 0.045 - n * TW_) / (n - 1)
 for k, (im, tt_, lab, c) in enumerate(TH):

@@ -33,12 +33,12 @@ PSI_MOON = -10.0                      # uw9 yaw of the moon
 
 class DuneEnv:
     def __init__(s, cam_uw, psi0=-66.0, psi1=80.0, dpsi=0.04, el1=21.0, de=0.02, k_amb=0.19, k_moon=0.10, k_fire=1.6,
-                 k_rim=0.50, k_crest=0.03, k_dir=0.45, k_pool=0.08, k_cg=0.0, k_glow=1.0, k_smoke=1.8, verbose=True):
+                 k_rim=0.50, k_crest=0.03, k_dir=0.45, k_pool=0.12, k_cg=0.0, k_glow=1.8, k_smoke=1.8, k_flame=2.0, verbose=True):
         t0 = time.time()
         T = Terrain(); s.T = T
         c = m8.uw2sl(np.asarray(cam_uw, float)); s.c = c; y0 = float(c[2])
         s.psi = np.arange(psi0, psi1 + 1e-9, dpsi).astype(np.float32); s.el = np.arange(0.0, el1 + 1e-9, de).astype(np.float32)
-        s.dpsi, s.de, s.k_rim, s.k_cg, s.k_glow, s.k_smoke = dpsi, de, k_rim, k_cg, k_glow, k_smoke
+        s.dpsi, s.de, s.k_rim, s.k_cg, s.k_glow, s.k_smoke, s.k_flame = dpsi, de, k_rim, k_cg, k_glow, k_smoke, k_flame
         nP, nE = s.psi.size, s.el.size
         r = np.geomspace(3.0, 1800.0, 4500)
         # skyline at 4x the azimuth resolution (used analytically for the anti-aliased edge + rim)
@@ -149,7 +149,7 @@ class DuneEnv:
             sx = np.sqrt(0.11 ** 2 + (0.5 * fpm) ** 2); sy = np.sqrt(np.where(y_ > 0.25, 0.42, 0.20) ** 2 + (0.5 * fpm) ** 2)
             I = np.exp(-(x_ / sx) ** 2 - ((y_ - 0.25) / sy) ** 2) * (0.11 * 0.3 / (sx * sy))
             core = np.exp(-(x_ / (sx * 0.6)) ** 2 - ((y_ - 0.18) / (sy * 0.6)) ** 2) * (0.11 * 0.3 / (sx * sy))
-            fcol = FLAME_OUT[None] * (18.0 * I)[:, None] + FLAME_IN[None] * (30.0 * core)[:, None]
+            fcol = (FLAME_OUT[None] * (18.0 * I)[:, None] + FLAME_IN[None] * (30.0 * core)[:, None]) * s.k_flame   # bright core -> bloom halo
             rr = np.hypot(x_, y_ - 0.3)
             glow = FIRE_C[None] * (s.k_glow * (0.060 * np.exp(-rr / 2.0) + 0.018 * np.exp(-rr / 8.0)))[:, None]
             # smoke: rises ~12 m, drifts right (toward the moon), thins out; lit from behind by the moon

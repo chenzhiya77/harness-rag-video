@@ -451,6 +451,13 @@ pts_leaf = [(leaf_s[0] + 100 * k, leaf_s[1] + 4 * k)] + ([hero_xy] if hero_xy el
 N.note(pts_leaf, (leaf_s[0] + 150 * k, leaf_s[1] + 70 * k), ['玄奘立叶：青色叶脉，#02 在正上方', '旁边的粉荷金莲蓬接 F7'])
 stm = PU(fine[len(fine) // 2])
 N.note([(stm[0], stm[1]), (cf[0] + 10 * k, cf[1])], (cf[0] + 70 * k, cf[1] - 150 * k), ['一片叶 → 一根茎 → 一节藕', '藕早已切好：断面蒙泥、隐约透光'])
+# v10: the far campfire on the 鸣沙山 crest (dune10 / previz fire), as seen from camA
+import m8, sketch8 as S8
+_v = np.asarray(S8.FIRE, float) - m8.uw2sl(np.asarray(camA.pos, float))
+_az = math.radians(-math.degrees(math.atan2(_v[1], _v[0])) - 10.0); _el = math.atan2(_v[2], math.hypot(_v[0], _v[1]))
+fire_s = PA(camA.pos + 60.0 * np.array([math.cos(_el) * math.sin(_az), math.sin(_el), math.cos(_el) * math.cos(_az)]))
+print('fire on screen', np.round(np.asarray(fire_s) / k, 1))
+N.note((fire_s[0], fire_s[1] + 1 * k), (930 * k, 305 * k), ['鸣沙山脊上的篝火 = 开场的营地', '月亮刚升过沙脊，坡面背光'])
 lab = N.apply(lab)
 save(lab, OUT + '_labeled.png')
 print('done %.1fs' % (time.time() - t0))

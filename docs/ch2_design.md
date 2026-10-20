@@ -244,7 +244,7 @@
 
 ### F8w–F8b · 入水与莲根殿堂
 
-![F8w · 0:49.5 半水半天：鸟扎进水里，在气泡里化成鱼](../harness-rag-opening/concept/ch2/out/ch2_F8w_v9.jpg)
+![F8w · 0:49.5 半水半天：鸟扎进水里，在气泡里化成鱼](../harness-rag-opening/concept/ch2/out/ch2_F8w_v10.jpg)
 
 <sub>F8w · 0:49.5 半水半天：鸟扎进水里，在气泡里化成鱼</sub>
 

@@ -3,6 +3,7 @@ import sys, os, time, math, pickle, numpy as np
 from uw9r import *
 from ov9 import *
 from air9 import AirScene
+import dune10
 SS = float(sys.argv[1]) if len(sys.argv) > 1 else 0.5
 t0 = time.time()
 Wd, H0 = int(1920 * SS), int(1080 * SS)
@@ -21,6 +22,8 @@ if part in ('both', 'U'):
     with open('/tmp/f9w_tr_%d.pkl' % Wd, 'wb') as f: pickle.dump(tr, f)
     print('U done %.1fs' % (time.time() - t0), flush=True)
 if part in ('both', 'A'):
-    A = AirScene(W, TX, camA); hdrA = A.render()
+    # v10: far background = 鸣沙山 ridge + campfire from the previz terrain (F8W_V9=1 -> the v9 low far hills)
+    dune = None if os.environ.get('F8W_V9') else dune10.DuneEnv(camA.pos)
+    A = AirScene(W, TX, camA, dune=dune); hdrA = A.render()
     np.save('/tmp/f9w_A_%d.npy' % Wd, hdrA.astype(np.float32)); np.save('/tmp/f9w_TA_%d.npy' % Wd, A.T.astype(np.float32))
     print('A done %.1fs' % (time.time() - t0), flush=True)
