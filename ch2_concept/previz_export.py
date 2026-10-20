@@ -19,6 +19,21 @@ _, camC = cams7(1.0)
 F8.install((camB, camC))
 U_ = M_PER_U
 
+# ------------------------------------------------------------------ v5 (round 17): 「玄奘」 stands, the 潭 is deep
+# 「玄奘」 is a standing leaf 1.05 m above the water (= m8.LEAF_H, uw9r); the bird lands on top of it, its centre 0.15 m
+# above the leaf (= m8 Y0).  The 潭 floor is dug to −4.6 m (= m8.DEPTH, the uw9 hall): bendpond's shallow shelf (−1.2 m)
+# is kept for the first 6 m off the shore, then the bank drops to −4.6 m by 16 m off the shore; along the arms the dig
+# fades out between 40 and 110 m of arc length.  The shelf is untouched, so the land heights and the shore line (and
+# everything sketch8 / dune10 read from terrain_h.bin) stay bit-identical.  Only the previz terrain changes: the concept
+# frames keep bendpond.terrain().  Keep these in step with m8.py.
+LEAF_H_M, STEM_R_M, BED_M, SHELF_M, BANK_M = 1.05, 0.058, 4.6, 6.0, 10.0
+Y_LAND = (LEAF_H_M + 0.15) / U_
+def deepen(x, z, h, d):
+    """previz pond bed (u): bendpond's bed, with the 潭 (|arc| < 40 m) dug to −BED_M beyond the shore shelf"""
+    a = BP.curvi(x, z, True)[3]
+    dig = smoothstep(-SHELF_M / U_, -(SHELF_M + BANK_M) / U_, d) * smoothstep(110.0, 40.0, a)
+    return np.where(d < 0, h + (-BED_M / U_ - h) * dig, h)
+
 # ------------------------------------------------------------------ motion model (same code as curve7.py)
 _src = open('curve7.py').read()
 exec(_src[_src.index('def pchip'):_src.index('# ------------------------------------------------------------------ figure')].split('t = np.linspace(T0, TE, 1400)')[0])
@@ -172,10 +187,10 @@ def bird_BC(t):
     if t <= T3:
         P, *_ = pose_BC(t); return P + OFF_B
     b3 = pose_BC(T3)[0] + OFF_B
-    if t >= TL: return np.array([T_W[0], 0.35, T_W[2]])
+    if t >= TL: return np.array([T_W[0], Y_LAND, T_W[2]])
     hb = bird_h(t) / U_ * (b3[1] / (bird_h(T3) / U_))
     a = 1 - hb / b3[1]
-    P = b3 + a * (np.array([T_W[0], 0.35, T_W[2]]) - b3); P[1] = max(hb, 0.35); return P
+    P = b3 + a * (np.array([T_W[0], Y_LAND, T_W[2]]) - b3); P[1] = max(hb, Y_LAND); return P
 
 # choose the yaw sign
 b3 = pose_BC(T3)[0] + OFF_B; land_dir = nrm([T_W[0] - b3[0], T_W[2] - b3[2]])
@@ -191,7 +206,7 @@ print('yaw sign', YAW_SIGN, 'bird heading on screen at landing %.0f deg from up'
 # v2: the bird no longer turns a corner at T3.  It rides the camera until T_S, then its on-screen position eases from the
 # shoulder to the target leaf (40 % of the way at F6c 33.4 s, as drawn) while its depth eases from 10 m to the leaf.
 T_S = 32.6
-T_LAND = np.array([T_W[0], 0.35, T_W[2]])
+T_LAND = np.array([T_W[0], Y_LAND, T_W[2]])                # v5: on top of the standing leaf
 def cam_M(t):
     P, r, u, f, vf = pose_BC(t); return P, np.stack([r, u, -f], 1), vf
 def sig(L): return np.array([L[0] / -L[2], L[1] / -L[2]]), -L[2]
@@ -232,7 +247,7 @@ GK = ([T3, 34.2, TD, TL], [_P3[1] - y3, G1_, G1_, h_u(TL) - T_LAND[1]], [_dhu(T3
 def bird_alt(t):
     if t <= T3: return hermite(*HB, t)
     if t >= TL: return T_LAND[1]
-    return h_u(t) - hermite(*GK, t)
+    return max(h_u(t) - hermite(*GK, t), T_LAND[1])          # v5: never below the leaf top (0.2 mm dip at 35.98)
 def bird_sep(t):
     P, ry = ray_w(t, scr_b(t)); hb = bird_alt(t)
     return P + ry * (hb - P[1]) / ry[1]
@@ -332,12 +347,17 @@ print('terrain spacing centre %.1f u, edge %.1f u' % (gx[N // 2] - gx[N // 2 - 1
 X, Z = np.meshgrid(gx, gz)
 hgt = np.zeros_like(X, np.float32); dd = np.zeros_like(X, np.float32)
 for i in range(0, N, 50):
-    h_, d_ = BP.terrain(X[i:i + 50].astype(np.float64), Z[i:i + 50].astype(np.float64), with_d=True)
-    hgt[i:i + 50] = h_; dd[i:i + 50] = d_
+    xs, zs = X[i:i + 50].astype(np.float64), Z[i:i + 50].astype(np.float64)
+    h_, d_ = BP.terrain(xs, zs, with_d=True)
+    hgt[i:i + 50] = deepen(xs, zs, h_, d_); dd[i:i + 50] = d_
 wet = np.clip(1 - np.clip(dd, 0, None) / 6.0, 0, 1) * (dd > -0.5)
 hgt.astype('<f4').tofile(OUT + '/terrain_h.bin')
 (np.clip(wet, 0, 1) * 255).astype(np.uint8).tofile(OUT + '/terrain_wet.bin')
 print('terrain h range', float(hgt.min()), float(hgt.max()))
+_pb = lambda x, z: float(deepen(np.array([x]), np.array([z]), *[v for v in BP.terrain(np.array([x]), np.array([z]), with_d=True)])[0])
+BED_TW = _pb(T_W[0], T_W[2])
+_xa, _za = BP.at(np.array([150.0]), np.array([0.0]))
+print('pond bed: %.2f m under 玄奘 (T_W), %.2f m on the arm centre line at 150 m' % (BED_TW * U_, _pb(float(_xa[0]), float(_za[0])) * U_))
 
 # ------------------------------------------------------------------ leaves (same sampler as frames8.add_leaves8, no camera culling)
 rng = np.random.default_rng(12)
@@ -439,6 +459,7 @@ scene = dict(
     units='u', m_per_u=U_, t0=T0, t1=TE, fps_samples=FPS_S,
     keys=dict(TC=TC, T1=T1, T3=T3, TB=TB, TL=TL, TE=TE),
     T_W=T_W.tolist(), DB=DB.tolist(), ceil=CEIL, L_KEY=F6.L_KEY.tolist(), fire=F6.campfire_pos().tolist(),
+    stand=dict(h=round(LEAF_H_M / U_, 4), r=round(0.60 * LS, 3), stem=round(STEM_R_M / U_, 4), base=round(BED_TW, 3)),
     grid=dict(N=N, x=[round(float(v), 3) for v in gx], z=[round(float(v), 3) for v in gz]),
     cam=cam_rows, bird=bird_rows,
     model=dict(t=[round(float(t), 3) for t in ts[::6]], cam_h=[round(float(v), 2) for v in M_CH[::6]],

@@ -23,7 +23,8 @@ cd harness-rag-opening
 npm install
 npm --prefix vendor ci      # three.js 单独放在 vendor/
 npm run studio
-COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–40 s 3D 粗模预演）
+COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–40 s 3D 粗模预演）；没有 GPU 时加 GL=swangle
+python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子），约 15 s
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept

@@ -14,6 +14,8 @@ export interface PrevizData {
   cam: Row[]; bird: Row[];
   model: {t: number[]; cam_h: number[]; cam_v: number[]; bird_h: number[]};
   leaves: {x: number[]; z: number[]; r: number[]; ent: number[]; bud: number[]; dT: number[]};
+  /** v5: 「玄奘」 standing leaf (u): leaf height above the water, radius, stalk radius, pond floor under it */
+  stand?: {h: number; r: number; stem: number; base: number};
   edges: number[][]; clouds: Row[];
 }
 
@@ -229,9 +231,10 @@ export class World {
     glow.position.set(D.T_W[0], 0.12, D.T_W[2]);
     S.add(glow);
 
-    // ---- leaves (flat discs), entity sparks, relation lines
+    // ---- leaves (flat discs; 「玄奘」 stands on a stalk), entity sparks, relation lines
     const L = D.leaves;
     const nL = L.x.length;
+    const ST = D.stand;
     const leafMesh = new THREE.InstancedMesh(
       new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({color: 0xffffff, map: leafTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4}),
@@ -240,14 +243,31 @@ export class World {
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < nL; i++) {
       const tgt = L.dT[i] < 0.5;
-      m4.makeScale(L.r[i], 1, L.r[i]).setPosition(L.x[i], 0.1, L.z[i]);
+      const rr = tgt && ST ? 1e-4 : L.r[i]; // the standing 「玄奘」 is drawn separately below
+      m4.makeScale(rr, 1, rr).setPosition(L.x[i], 0.1, L.z[i]);
       leafMesh.setMatrixAt(i, m4);
       leafMesh.setColorAt(i, lin(tgt ? '#FFD27A' : L.ent[i] ? '#357A63' : L.bud[i] ? '#285446' : '#1D3D33'));
     }
     S.add(leafMesh);
+    if (ST) {
+      // 1.05 m above the water: a shallow funnel (rim 0.1 R above the centre) on a stalk that goes down to the −4.6 m floor
+      const lg0 = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
+      const lp0 = lg0.getAttribute('position') as THREE.BufferAttribute;
+      for (let k = 0; k < lp0.count; k++) lp0.setY(k, 0.1 * (lp0.getX(k) ** 2 + lp0.getZ(k) ** 2));
+      lg0.computeVertexNormals();
+      const leaf = new THREE.Mesh(lg0, new THREE.MeshBasicMaterial({color: lin('#FFD27A'), map: leafTex(), side: THREE.DoubleSide}));
+      leaf.scale.setScalar(ST.r);
+      leaf.position.set(D.T_W[0], ST.h, D.T_W[2]);
+      const stalk = new THREE.Mesh(
+        new THREE.CylinderGeometry(ST.stem, ST.stem * 1.15, ST.h - ST.base, 10),
+        new THREE.MeshLambertMaterial({color: lin('#3E6B47'), emissive: lin('#0E2216')}),
+      );
+      stalk.position.set(D.T_W[0], (ST.h + ST.base) / 2, D.T_W[2]);
+      S.add(leaf, stalk);
+    }
     const dotTex = radialTex(64, [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.6)'], [1, 'rgba(255,255,255,0)']]);
     const ep: number[] = [];
-    for (let i = 0; i < nL; i++) if (L.ent[i]) ep.push(L.x[i], 0.6, L.z[i]);
+    for (let i = 0; i < nL; i++) if (L.ent[i]) ep.push(L.x[i], (L.dT[i] < 0.5 && ST ? ST.h : 0) + 0.6, L.z[i]);
     const eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
     this.entMat = new THREE.PointsMaterial({size: 2.6, map: dotTex, color: lin('#8BEBFF'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false});
