@@ -1,6 +1,8 @@
-"""F8w v9 (0:49.5 入水) - over-under.  Top: F7's moonlit pond; the kingfisher folds its wings and plunges in, its gold trail looping
-from 玄奘's standing leaf over the moon.  Bottom: F8a's lotus-root hall; in the bubbles the bird's 字迹 loosen and wind again
-into a fish (head first, tail still text).  One leaf -> one stem -> one root segment (pre-cut, silted, faintly lit)."""
+"""F8w v11 (0:49.5 入水) - over-under.  Top: F7's moonlit pond; the kingfisher folds its wings and plunges in (down-left, as in m8).
+Its gold trail is the m8 bird path 45.7 -> 49.5 seen from this camera: straight up out of frame from 玄奘's standing leaf, the apex
+(一弧掠月, F8m) out of frame, then slanting down into the bird's tail; the moon sits between the two legs.
+Bottom: F8a's lotus-root hall; in the bubbles the bird's 字迹 loosen and wind again into a fish (head first, tail still text).
+One leaf -> one stem -> one root segment (pre-cut, silted, faintly lit)."""
 import sys, os, time, math, pickle, numpy as np, cv2
 from PIL import Image, ImageDraw
 from uw9r import *
@@ -125,10 +127,10 @@ hdrA += MOON_C[None, None] * (lay * 0.55)[..., None]
 gw = np.exp(-((xx - Es[0]) / (70 * k)) ** 2 - ((yy - Es[1] - 2 * k) / (9 * k)) ** 2) * (yy > Es[1] - 2 * k)
 hdrA += GOLD[None, None] * (gw * 0.05)[..., None]
 
-# ---- the kingfisher: wings folded, beak and head already in
+# ---- the kingfisher: wings folded, beak and head already in; v11: diving down-left (m8 entry direction, ~19 deg off vertical)
 LB = 225 * k
 CS = 1.15   # crown scale
-bc, ba, BM, binfo = bird.kingfisher(LB, angle_deg=72, flip=False, wing='folded', glow=1.2, light=(0.6, -0.6, -0.25))
+bc, ba, BM, binfo = bird.kingfisher(LB, angle_deg=-72, flip=True, wing='folded', glow=1.2, light=(0.6, -0.6, -0.25))
 surf_b = BM[:, :2] @ np.array([0.64, 0.0]) + BM[:, 2]
 bx0, by0 = Es[0] - surf_b[0], Es[1] - surf_b[1] - 1.5 * k
 bh, bw = ba.shape
@@ -198,14 +200,14 @@ paste_sprite(hdrA, bc_v, ba_v, bx0, by0)
 bmask = np.zeros((H0, Wd), np.float32); _ix, _iy = int(round(bx0)), int(round(by0))
 _xa, _ya, _xb, _yb = max(0, _ix), max(0, _iy), min(Wd, _ix + bw), min(H0, _iy + bh)
 bmask[_ya:_yb, _xa:_xb] = ba_v[_ya - _iy:_yb - _iy, _xa - _ix:_xb - _ix]
-# moon rim on the bird's back (moon is up-right)
-rim = np.clip(ba_v - np.roll(np.roll(ba_v, 2, 1), -2, 0) * 1.0, 0, 1)
+# moon rim on the edge facing the moon (up-right)
+rim = np.clip(ba_v - np.roll(np.roll(ba_v, -2, 1), 2, 0) * 1.0, 0, 1)
 rim = cv2.GaussianBlur(rim, (0, 0), 0.7 * k + 0.2)
 paste_sprite(hdrA, MOON_C[None, None] * rim[..., None] * 0.35, np.zeros_like(rim), bx0, by0)
 # gold flecks peeling off the bird where it meets the water (字迹 beginning to loosen)
 for j in range(18):
     t = rng.random()
-    p = tail_s + (beak_s - tail_s) * (0.40 + 0.25 * t) + np.array([rng.normal(0, 16) + 10, rng.normal(0, 7)]) * k
+    p = tail_s + (beak_s - tail_s) * (0.40 + 0.25 * t) + np.array([rng.normal(0, 16) - 10, rng.normal(0, 7)]) * k
     if p[1] > Es[1]: continue
     add_gauss(hdrA, p[0], p[1], 0.6 * k, GOLD, rng.uniform(0.3, 1.2))
 al_f, em_f = crown(True); apply_crown(al_f, em_f)
@@ -231,29 +233,66 @@ for t_ in np.linspace(0, 2 * np.pi, 140, endpoint=False):
 hdrA = hdrA * (1 - fm[..., None] * 0.45) + hexlin('#C9D6EE')[None, None] * (fm * 0.10)[..., None]
 print('splash + bird %.1fs' % (time.time() - t0), flush=True)
 
-# ---- gold trail: from 玄奘's leaf up over the moon, a loop to the upper-left, hooking down into the bird's tail
-LEAF = np.array([-1.25, YS + 1.05, 7.65]); leaf_s = PA(LEAF)
-moon_s = PA(camA.pos + MOON_AIR * 100)
-ctrl = [leaf_s + np.array([-62, -8]) * k, leaf_s + np.array([-92, -105]) * k, moon_s + np.array([20, -128]) * k,
-        moon_s + np.array([-120, -152]) * k, tail_s + np.array([60, -212]) * k, tail_s + np.array([-45, -170]) * k,
-        tail_s + np.array([-72, -120]) * k, tail_s + np.array([-38, -62]) * k, tail_s + ax_b * 4 * k]
-path = catmull(ctrl, 1400)
-seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]; tt = seg / seg[-1]
+# ---- gold trail (v11): the m8 bird path 45.7 -> 49.5 s seen from camA.  Rising leg: from 玄奘's leaf straight up out of frame;
+# the apex (47.3 s, 一弧掠月 = F8m) is above the frame; falling leg: slanting in from the top, down into the bird's tail.
+# Brightness by age (previz: oldest 25 %, newest 100 %; here 45 % so the thin rising leg still reads).  The last stretch is bent onto this frame's bird (its entry
+# point is 1.6 m nearer the camera than m8's E, but lands within ~20 px of it on screen).
+LEAF = np.array([-1.25, YS + 1.05, 7.65]); leaf_s = PA(LEAF)   # 玄奘's standing leaf (for the note)
+import m8
+def sl2uw(P):
+    P = np.atleast_2d(np.asarray(P, float)); q = m8.UW_LEAF + P[:, :1] * m8._f - P[:, 1:2] * m8._lft
+    return np.stack([q[:, 0], P[:, 2] + m8.DEPTH, q[:, 1]], -1)
+TT = np.arange(m8.TL, m8.TENT + 1e-9, 0.0005)
+BP3 = sl2uw(np.asarray(m8.bird_pos(TT)).reshape(len(TT), -1)[:, :3])
+PP = P2(camA, BP3)[0]; dP = np.linalg.norm(BP3 - camA.pos[None], axis=1)
+TF = (TT - m8.TL) / (m8.TENT - m8.TL)
+tgt = tail_s + ax_b * 4 * k
+fall = np.where(TT > 48.8)[0]
+icut = int(fall[np.argmin(np.linalg.norm(PP[fall] - tgt[None], axis=1))])
+bend = smoothstep(49.10, float(TT[icut]), TT)[:, None] * (tgt - PP[icut])[None]
+PP = (PP + bend)[:icut + 1]; dP = dP[:icut + 1]; TF = TF[:icut + 1]
+print('trail: leaf %s  cut %.3fs %s  bend %s px' % (np.round(PP[0] / k), TT[icut], np.round(PP[-1] / k), np.round((tgt - (PP[-1] - bend[icut])) / k, 1)))
+inside = (PP[:, 0] > -30 * k) & (PP[:, 0] < Wd + 30 * k) & (PP[:, 1] > -30 * k) & (PP[:, 1] < H0)
+legs, j = [], 0
+while j < len(PP):
+    if inside[j]:
+        j1 = j
+        while j1 + 1 < len(PP) and inside[j1 + 1]: j1 += 1
+        if j1 - j > 3: legs.append((j, j1))
+        j = j1 + 1
+    else: j += 1
+DS = 0.5 * k          # resample spacing
+RS = []
+for (j0, j1) in legs:
+    q = PP[j0:j1 + 1]; L_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+    u = np.arange(0, L_[-1], DS)
+    RS.append(np.stack([np.interp(u, L_, q[:, 0]), np.interp(u, L_, q[:, 1]), np.interp(u, L_, TF[j0:j1 + 1]), np.interp(u, L_, dP[j0:j1 + 1])], -1))
+    print('  leg %d px, t %.2f-%.2f' % (L_[-1] / k, TT[j0], TT[j1]))
+RS = np.vstack(RS)
+vis = np.ones(len(RS), bool)
+for i, (x_, y_, f_, d_) in enumerate(RS):
+    if 0 <= x_ < Wd and 0 <= y_ < H0 and TA[int(y_), int(x_)] < d_ - 0.05: vis[i] = False
 tl = np.zeros((H0, Wd), np.float32)
-for j in range(0, len(path), 1):
-    t = tt[j]
-    splat(tl, path[j, 0], path[j, 1], (0.55 + 0.75 * t) * k, (0.05 + 0.40 * t ** 1.6) * 0.6)
-for j in range(380):
-    t = rng.random() ** 0.8; jj = int(t * (len(path) - 1))
-    nrm = np.array([-(path[min(jj + 1, len(path) - 1), 1] - path[max(jj - 1, 0), 1]), path[min(jj + 1, len(path) - 1), 0] - path[max(jj - 1, 0), 0]])
-    nrm /= (np.linalg.norm(nrm) + 1e-9)
-    p = path[jj] + nrm * rng.normal(0, (2 + 13 * (1 - t)) * k) + np.array([0, (1 - t) * 10 * k * rng.random()])
+AMP = 0.27 * DS / (1.14 * k)
+for (x_, y_, f_, d_), v_ in zip(RS, vis):
+    if v_: splat(tl, x_, y_, (0.55 + 0.75 * f_) * k, AMP * (0.45 + 0.55 * f_))   # previz: 0.25 + 0.75 f; lifted so the old leg reads
+# loose 字迹 shed along the way: older ones have spread and sunk a little
+wts = (0.4 + 0.6 * RS[:, 2]) * vis; wts = wts / wts.sum()
+nrm_all = np.gradient(RS[:, :2], axis=0); nrm_all = np.stack([-nrm_all[:, 1], nrm_all[:, 0]], -1)
+nrm_all /= (np.linalg.norm(nrm_all, axis=1, keepdims=True) + 1e-9)
+for jj in rng.choice(len(RS), 170, p=wts):
+    t = RS[jj, 2]
+    p = RS[jj, :2] + nrm_all[jj] * rng.normal(0, (2 + 13 * (1 - t)) * k) + np.array([0, (1 - t) * 10 * k * rng.random()])
     splat(tl, p[0], p[1], rng.uniform(0.45, 0.85) * k, rng.uniform(0.15, 1.0) * (0.25 + 0.75 * t) * 0.9)
 hdrA += GOLD[None, None] * (tl + cv2.GaussianBlur(tl, (0, 0), 3 * k) * 0.6 + cv2.GaussianBlur(tl, (0, 0), 12 * k) * 0.25)[..., None]
-add_star_sprite(hdrA, ctrl[0][0], ctrl[0][1], GOLD, amp=0.10, core=1.0 * k + 0.3, halo=8 * k)
+add_star_sprite(hdrA, PP[0][0], PP[0][1], GOLD, amp=0.10, core=1.0 * k + 0.3, halo=8 * k)
 print('trail %.1fs' % (time.time() - t0), flush=True)
 
 # ======================================================================== UNDERWATER HALF (F8a's hall)
+# v11: the air half's random draws changed (bird flipped, new trail); the underwater half picks up v10's random stream
+# (captured at this line in v10) so it stays pixel-identical.
+rng.bit_generator.state = {'bit_generator': 'PCG64', 'has_uint32': 0, 'uinteger': 0,      # same at 960 and 2559 px wide
+                           'state': {'state': 305993882209375997850725120536403591944, 'inc': 7937318808080196428804369945471644491}}
 root_hairs(hdrU, camU, tr, ctx, W['segs'], rng, dmax=12.0)
 def skin_pt(g, toward, frac=0.55, up=0.55):
     p = g['A2'] + g['u'] * (np.dot(g['C'] - g['A2'], g['u']) * frac)
@@ -443,7 +482,7 @@ lab = tag(clean, 'F8w · 0:49.5', '入水：半水半天，鸟化成鱼', scale=
 N = Notes(Wd, H0, sc)
 N.note((330 * k, yw(330 * k)), (40 * k, 556 * k), ['水线：半水半天', '上半 = F7 荷塘月色，下半 = F8a 藕殿'])
 bmid = tail_s + (beak_s - tail_s) * 0.35
-N.note((bmid[0] - 8 * k, bmid[1]), (bmid[0] - 520 * k, bmid[1] - 140 * k), ['翠鸟收翅扎进水里（翠蓝背、橙腹）', '金色轨迹从玄奘叶起飞，绕过月亮'])
+N.note((bmid[0] - 8 * k, bmid[1]), (bmid[0] - 520 * k, bmid[1] - 140 * k), ['翠鸟收翅扎进水里（翠蓝背、橙腹）', '金色轨迹 = 一弧掠月：从玄奘叶直上出画，', '顶点在画外（F8m），再斜着落进水里'])
 hm = ax_at(0.45)
 N.note([(hm[0] - 30 * k, hm[1]), (TAILP[0] + 6 * k, TAILP[1] + 14 * k)], (hm[0] - 540 * k, hm[1] + 30 * k),
        ['字迹在气泡里松开，再缠成鱼', '（= 26.55 s 化鸟倒过来）', '鱼头先成形，尾巴还是字'])
