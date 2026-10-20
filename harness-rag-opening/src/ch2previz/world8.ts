@@ -1,5 +1,5 @@
 /**
- * Ch2 previz v6 · 40–58 s: F7 → 转身 → 压弯回弹 → 顶点 → 俯冲 → 入水（半水半天）→ 莲根殿堂 → 显影 → 读 → 牵丝.
+ * Ch2 previz v7 · 40–58 s: F7 → 转身 → 压弯回弹 → 顶点（一弧掠月）→ 俯冲 → 入水（半水半天）→ 莲根殿堂 → 显影 → 读 → 牵丝.
  * Driven by the m8 rows that previz_export.py appends to scene.json (seg8 / keys8 / model8).  The custom shaders
  * work in display space with sketch8's palette (the composition strip in ch2_F8_layout.png), so stills can be
  * checked against it.  26–40 s is untouched: reset() puts every shared object back before World draws t < 40.
@@ -23,6 +23,27 @@ const rnd = (k: number, s: number) => {
   const x = Math.sin(k * 127.1 + s * 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
+/** flat disc in y = 0 facing up: rings r0 .. r1 spaced geometrically, so the cells stay small next to its centre (v7: the
+ *  air-pass water follows the camera on this; the old single 9000 u quad, seen from just above the surface, lost every
+ *  pad to depth-interpolation error on some frames — 49.13 / 49.23 s in the v6 video, more often on the v7 approach) */
+function polarDisc(r0: number, r1: number, nr: number, na: number) {
+  const pos = [0, 0, 0], idx: number[] = [], q = Math.pow(r1 / r0, 1 / (nr - 1));
+  for (let i = 0; i < nr; i++)
+    for (let j = 0; j < na; j++) {
+      const r = r0 * Math.pow(q, i), a = (j / na) * 2 * Math.PI;
+      pos.push(r * Math.cos(a), 0, r * Math.sin(a));
+    }
+  for (let j = 0; j < na; j++) idx.push(0, 1 + ((j + 1) % na), 1 + j);
+  for (let i = 0; i < nr - 1; i++)
+    for (let j = 0; j < na; j++) {
+      const a = 1 + i * na + j, b = 1 + i * na + ((j + 1) % na), c = a + na, d = b + na;
+      idx.push(a, b, c, b, d, c);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 
 const RHO = 0.48; // dome-port radius (m): the waterline crosses the lens while |camera y| < RHO
 const AIR_MIN = 0.12; // u: lowest air-pass camera (the pads float 0.1 u above the water)
@@ -52,6 +73,7 @@ export class Seg8World {
   off: number; // global sample index of seg8 row 0
   mu: number;
   lw: THREE.Vector3;
+  lax: THREE.Vector3; // v7: 「玄奘」 leaf tilt axis (perpendicular to the launch direction)
   moon: THREE.Vector3;
   moonUW: THREE.Vector3;
   moonRefl: THREE.Vector3;
@@ -91,6 +113,7 @@ export class Seg8World {
     this.off = D.cam.length - S8.leaf.length;
     this.mu = mu;
     this.lw = v3(S8.lw).normalize();
+    this.lax = v3(S8.leaf_ax ?? S8.lw).normalize();
     const sw = v3(S8.sw).normalize();
     this.moon = v3(S8.moon).normalize();
     this.moonUW = v3(S8.moon_uw).normalize();
@@ -170,7 +193,7 @@ export class Seg8World {
           gl_FragColor = vec4(min(mix(uC0, wc + uMoonC * g * 0.6, uMix), vec3(1.0)), 1.0);
         }`,
     });
-    this.water8 = new THREE.Mesh(w.water0.geometry, this.waterMat);
+    this.water8 = new THREE.Mesh(polarDisc(0.05, 9000, 90, 128), this.waterMat); // follows the camera (frame)
     this.water8.visible = false;
     S.add(this.water8);
 
@@ -651,6 +674,7 @@ export class Seg8World {
     const k8 = this.row8(i), L8 = S8.leaf[k8], bird = D.bird[i];
     // ---- pond from above, sky
     w.water0.visible = false;
+    this.water8.position.set(C.position.x, 0, C.position.z);
     this.dome.visible = true;
     this.waterMat.uniforms.uMix.value = sstep(43.6, 45.0, t);
     this.layerPads(t >= 43.6);
@@ -659,12 +683,12 @@ export class Seg8World {
     // ...and so is the cloud-well beam (el 75°, az −172°): it does not fit the 15° moon the camera turns to (World resets it every frame)
     for (const m of w.beamMats) m.opacity *= 1 - sstep(43.6, 45.0, t);
     this.domeMat.uniforms.uStarA.value = sstep(44.0, 45.5, t);
-    // the relation lines and entity sparks belong to 蔓延; they go once the bird turns to the moon
+    // the relation lines and entity sparks belong to 蔓延; they go once the bird turns to its launch line
     w.edgeMat.opacity = 1 - sstep(44.0, 45.5, t);
     w.entMat.opacity = 1 - sstep(44.0, 45.5, t);
     // ---- 「玄奘」: bends back and springs forward (m8), the stem follows; its spark rides along
     w.xzLeaf.position.set(L8[0], L8[1], L8[2]);
-    w.xzLeaf.quaternion.setFromAxisAngle(this.lw, L8[3]);
+    w.xzLeaf.quaternion.setFromAxisAngle(this.lax, L8[3]);
     w.xzStalk.visible = false;
     this.updateStem(L8);
     if (w.xzEnt >= 0) {

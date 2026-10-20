@@ -14,7 +14,7 @@ export interface Seg8 {
   moon: number[]; moon_uw: number[]; moon_d: number; snell: number; neff: number; depth: number;
   stem_base: number[]; face: number[]; face_n: number[]; face_r: number; root_len: number;
   stems: Row[]; roots: Row[]; shafts: Row[]; threads: Row[]; stars: Row[];
-  bird_l: number; fish_l: number; sw: number[]; lw: number[];
+  bird_l: number; fish_l: number; sw: number[]; lw: number[]; leaf_ax?: number[];
 }
 export interface FrameInfo {
   alt: number; pitch: number; lens: number; birdDist: number;

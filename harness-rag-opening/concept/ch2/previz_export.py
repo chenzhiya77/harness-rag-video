@@ -465,8 +465,10 @@ SW8, LW8, UP8 = np.array([M8.FSH, 0.0, M8.FSL]), np.array([M8.RSH, 0.0, M8.RSL])
 def v8(d):                                    # direction (s, l, y) -> world
     d = np.asarray(d, float); return d[..., :1] * SW8 + d[..., 1:2] * LW8 + d[..., 2:3] * UP8
 def w8(p): return v8(p) / U_ + T_W           # point (s, l, y) m -> world u
-def rot8(x, th):                              # rotate about the l axis by th: lifts the +s side (l x s = up)
-    return x * math.cos(th) + np.cross(LW8, x) * math.sin(th) + LW8 * np.dot(LW8, x) * (1 - math.cos(th))
+def rotax(x, ax, th):                         # rotate x about the unit axis ax by th
+    return x * math.cos(th) + np.cross(ax, x) * math.sin(th) + ax * np.dot(ax, x) * (1 - math.cos(th))
+JD8 = v8([M8.JD[0], M8.JD[1], 0.0])           # v7: launch / dive direction (leaf -> entry point), world
+KA8 = v8([-M8.JD[1], M8.JD[0], 0.0])          # leaf tilt axis: KA8 x JD8 = up, so a positive tilt lifts the +JD side
 def r4(v, n=4): return [round(float(x), n) for x in v]
 # camera
 C8 = M8.cam_pos(ts8); PH8, PT8 = M8.cam_rot(ts8); VF8 = M8.vfov(ts8)
@@ -475,38 +477,37 @@ for k in range(len(ts8)):
     f = np.array([math.cos(th) * math.cos(ph), math.cos(th) * math.sin(ph), math.sin(th)])
     r = np.array([-math.sin(ph), math.cos(ph), 0.0]); u = np.cross(f, r)
     cam_rows.append(r4(w8(C8[k])) + r4(quat_from_basis(v8(r), v8(u), v8(f)), 6) + [round(float(VF8[k]), 4), int(round(M8.vf2mm(VF8[k])))])
-# 「玄奘」 leaf: centre (bends back toward the camera, springs forward) and tilt (sketch8's slope, rest tilt eased in 43.6–45)
-LS8, LY8 = M8.leaf_top(ts8)
+# 「玄奘」 leaf: centre (v7: bends back against the launch direction JD, springs forward along it) and tilt about KA8
+# (sketch8's slope, rest tilt eased in 43.6–45)
+LS8, LY8 = M8.leaf_top(ts8); LC8 = M8.leaf_c(ts8)
 TH8 = np.arctan(0.35 * (M8.LEAF_H - LY8) / 0.62 + 0.12 * sstep(43.6, 45.0, ts8))
-leaf8 = [r4(w8([LS8[k], 0.0, LY8[k]])) + [round(float(TH8[k]), 5)] for k in range(len(ts8))]
+leaf8 = [r4(w8(LC8[k])) + [round(float(TH8[k]), 5)] for k in range(len(ts8))]
 # bird -> fish: position from m8; body along the story-time velocity (banked by the lift a - g), spread as sketch8
 B8 = M8.bird_pos(ts8); TAU8 = M8.tau(ts8); hS = 0.004
 Bm, Bp = M8.bird_pos(M8.untau(TAU8 - hS)), M8.bird_pos(M8.untau(TAU8 + hS))
-V8s = (Bp - Bm) / (2 * hS); A8s = (Bp - 2 * B8 + Bm) / hS ** 2
+V8s = (Bp - Bm) / (2 * hS)
 fb40 = np.array(bird_rows[-1][3:6]); psi40 = math.atan2(fb40 @ LW8, fb40 @ SW8)
-LAUNCH8 = nrm(v8([M8.VS0, 0.0, M8.VY0]))
+psiJ = math.atan2(M8.JD[1], M8.JD[0]); dpsi = (psiJ - psi40 + math.pi) % (2 * math.pi) - math.pi   # shortest turn
+LAUNCH8 = nrm(v8([M8.VS0 * M8.JD[0], M8.VS0 * M8.JD[1], M8.VY0]))
+print('v7 on the leaf: turns %.1f deg (%.1f -> %.1f) to face the launch / entry direction' % (
+      math.degrees(dpsi), math.degrees(psi40), math.degrees(psi40 + dpsi)))
 prev_f = prev_d = None
 for k, t in enumerate(ts8):
-    if t < M8.TL:                             # on the leaf: turns to face the moon (44–44.9), rides the leaf's tilt
-        psi = psi40 * (1 - sstep(44.0, 44.9, t))
-        fb = rot8(math.cos(psi) * SW8 + math.sin(psi) * LW8, TH8[k]); dors = rot8(UP8, TH8[k])
+    if t < M8.TL:                             # on the leaf: turns to face the launch direction (44–44.9), rides the leaf's tilt
+        psi = psi40 + dpsi * float(sstep(44.0, 44.9, t))
+        fb = rotax(math.cos(psi) * SW8 + math.sin(psi) * LW8, KA8, TH8[k]); dors = rotax(UP8, KA8, TH8[k])
         wl = 0.5 * float(sstep(M8.TP1, M8.TL, t))                     # the rebound already pitches it toward the launch
         fb = nrm((1 - wl) * fb + wl * LAUNCH8)
     else:
         uw_ = t > M8.TENT; v = v8(V8s[k]); sp_ = np.linalg.norm(v)
         tgt = v / sp_ if sp_ > (0.08 if uw_ else 0.15) else prev_f
         fb = nrm(prev_f + (tgt - prev_f) * (1 - math.exp(-(1 / FPS_S) / (0.18 if uw_ else 0.035))))
-        up_p = UP8 - np.dot(UP8, fb) * fb
-        wb = 0.5 * float(sstep(M8.tA + 0.05, M8.tA + 0.35, t)) * (1 - float(sstep(49.15, 49.40, t)))
-        if wb > 0:                            # bank into the wing-over: lift = a - g (story time), clamped
-            Lf = v8(A8s[k] + np.array([0.0, 0.0, M8.G])); Lf = Lf - np.dot(Lf, fb) * fb
-            nl = np.linalg.norm(Lf); Lf = Lf * min(1.0, 2.0 * M8.G / nl) if nl > 1e-9 else Lf
-            up_p = up_p + wb * Lf / M8.G
+        up_p = UP8 - np.dot(UP8, fb) * fb      # v7: one arc in one vertical plane -> no bank (the v6 wing-over is gone)
         dors = nrm(prev_d + (nrm(up_p) - prev_d) * (1 - math.exp(-(1 / FPS_S) / (0.2 if uw_ else 0.06))))
     prev_f, prev_d = fb, dors
     if t <= M8.TL: spread = 0.0
     elif t < M8.SM1: spread = (0.45 + 0.55 * (t - M8.TL) / (M8.SM1 - M8.TL)) * float(sstep(M8.TL - 0.02, M8.TL + 0.15, t))
-    else: spread = 1.0 - float(sstep(M8.SM2, M8.SM3, t))
+    else: spread = (1.0 - 0.65 * float(sstep(M8.SM2, M8.SM3, t))) * (1.0 - float(sstep(49.0, 49.35, t)))   # v7: half-fold, then tuck
     bscale = 1.0 - float(sstep(49.60, 49.78, t)); fscale = float(sstep(49.95, 50.20, t))
     dors = dors - np.dot(dors, fb) * fb; rgt = nrm(np.cross(dors, fb)); dors = np.cross(fb, rgt)
     bird_rows.append(r4(w8(B8[k])) + r4([*fb, *dors], 5) + [round(spread, 4), round(bscale, 4), round(fscale, 4)])
@@ -574,7 +575,7 @@ seg8 = dict(t0=TE, leaf=leaf8, lant=lant, moon=r4(v8(M8.MOON), 5), moon_uw=r4(v8
             snell=round(M8.SNELL, 3), neff=M8.NEFF, depth=round(M8.DEPTH / U_, 4), stem_base=r4(w8(M8.STEM_BASE), 4),
             face=r4(w8(M8.FACE), 4), face_n=r4(v8(M8.FACE_N), 5), face_r=round(M8.FACE_R / U_, 4), root_len=round(2.6 / U_, 4),
             stems=stems, roots=roots, shafts=shafts, threads=threads, stars=stars, bird_l=M8.BIRD_L, fish_l=M8.FISH_L,
-            sw=r4(SW8, 6), lw=r4(LW8, 6))
+            sw=r4(SW8, 6), lw=r4(LW8, 6), leaf_ax=r4(KA8, 6))
 
 # ------------------------------------------------------------------ write
 scene = dict(
