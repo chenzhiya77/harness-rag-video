@@ -78,6 +78,7 @@ export class Seg8World {
   threads: THREE.Mesh[] = [];
   airOnly: THREE.Object3D[] = [];
   padM0: Float32Array; // the pads' instance matrices as 26–40 s draws them
+  padLayer: Uint8Array; // per pad: layer that keeps the draw order (a later pad stays above every earlier pad it overlaps)
   padLayered = false;
   lightAir: {key: THREE.Color; keyI: number; sky: THREE.Color; ground: THREE.Color; hemiI: number};
   gold = lin('#FFC46B');
@@ -475,6 +476,18 @@ export class Seg8World {
 
     this.airOnly = [this.water8, w.pondGlow, w.leafMesh, w.entPts, w.edges, ...w.fireObjs, ...w.beams, w.cloudMesh, w.xzLeaf, w.birdGlow].filter(Boolean) as THREE.Object3D[];
     this.padM0 = (w.leafMesh.instanceMatrix.array as Float32Array).slice();
+    // coplanar pads draw later-on-top (depthFunc LessEqual), so layer them in that order: layer(j) = 1 + max layer of the
+    // earlier pads j overlaps. 967 pads need 8 layers; layering by index % 8 flipped 233 of the 509 overlaps at 43.6 s
+    const L = w.D.leaves, nP = L.x.length;
+    this.padLayer = new Uint8Array(nP);
+    const rP = (i: number) => (L.dT[i] < 0.5 && ST ? 1e-4 : L.r[i]);
+    for (let j = 0; j < nP; j++) {
+      let lay = 0;
+      for (let i = 0; i < j; i++) {
+        if (Math.hypot(L.x[i] - L.x[j], L.z[i] - L.z[j]) < rP(i) + rP(j)) lay = Math.max(lay, this.padLayer[i] + 1);
+      }
+      this.padLayer[j] = Math.min(lay, 7);
+    }
   }
 
   /** t < 40: put every shared object back the way 26–40 s draws it */
@@ -502,13 +515,13 @@ export class Seg8World {
   }
 
   /** once the camera tilts (43.6 s) the pads, all at y = 0.1 u, z-fight where they overlap: lift them onto 8 layers 0.0025 u
-   *  apart (all still under the glow at 0.12 u, so none of them drops out of it) */
+   *  apart in draw order (padLayer, so nothing pops at 43.6 s; all still under the glow at 0.12 u) */
   layerPads(on: boolean) {
     if (on === this.padLayered) return;
     this.padLayered = on;
     const im = this.w.leafMesh.instanceMatrix, arr = im.array as Float32Array;
     arr.set(this.padM0);
-    if (on) for (let k = 0; k < arr.length / 16; k++) arr[k * 16 + 13] += (k % 8) * 0.0025;
+    if (on) for (let k = 0; k < arr.length / 16; k++) arr[k * 16 + 13] += this.padLayer[k] * 0.0025;
     im.needsUpdate = true;
   }
 
