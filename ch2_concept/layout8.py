@@ -54,7 +54,7 @@ ax.text(S1 - 0.15, tl(S1, m8.EL_M) + 0.15, '→ 月亮 15°', fontproperties=fmd
 ax.text(-5.6, tl(-5.6, m8.EL_M) + 0.22, '47.3 镜头 — 鸟 — 月 三点一线', fontproperties=fr, fontsize=9.5, color=MOONC, rotation=15, rotation_mode='anchor', alpha=0.9)
 ax.text(S1 - 0.15, tl(S1, 10.5) - 0.18, '→ 鸣沙山脊 ≈10.5°\n（≈80 m 外，高约 20 m）', fontproperties=fr, fontsize=9.5, color='#A8A4CC', ha='right', va='top')
 def leaf_shape(t, **kw):
-    ls_, ly_ = m8.leaf_top(np.array([t])); ls_, ly_ = float(ls_[0]), float(ly_[0])
+    ls_, ly_ = m8.leaf_top(np.array([t])); ls_, ly_ = float(ls_[0]) * m8.JD[0], float(ly_[0])   # v7: bend along JD, seen in s
     tilt = 0.35 * (m8.LEAF_H - ly_) / 0.62 + 0.12
     ss = np.linspace(-1.03, 1.03, 2); ax.plot(ls_ + ss, ly_ + ss * tilt, **kw)
     sb = m8.STEM_BASE; u = np.linspace(0, 1, 30)

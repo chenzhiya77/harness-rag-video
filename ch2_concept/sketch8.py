@@ -124,7 +124,7 @@ def render_uw(c, t, W, H, label=None, font=None, small=None):
         _cyl(dr, c, P0, P1, 0.035, (26, 62, 58, a))
     lit = float(np.clip((t - 52.55) / 0.5, 0, 1))
     # 玄奘: stem down to its root; the root lies on the mud with its cut face toward the camera
-    ls_, ly_ = leaf_top(np.array([t])); top = np.array([float(ls_[0]), 0.0, 0.0])
+    ls_, ly_ = leaf_top(np.array([t])); top = np.array([*(float(ls_[0]) * m8.JD), 0.0])
     _cyl(dr, c, top, m8.STEM_BASE, 0.045, col(hexc('#3F8E80'), 255))
     ax_ = -m8.FACE_N; R = m8.FACE_R
     r0, r1 = m8.FACE, m8.FACE + ax_ * 2.6
@@ -196,12 +196,12 @@ def render(t, W=640, H=360, trail=True, label=None, font=None, small=None):
     ang = np.linspace(0, 2 * np.pi, 40, endpoint=False)
     for k in order:
         if dist[k] > 70: continue
-        if k == XZ: cs, cl, cy, R = ls, 0.0, ly, LR[k]
+        if k == XZ: cs, cl, cy, R = ls * m8.JD[0], ls * m8.JD[1], ly, LR[k]
         else: cs, cl, cy, R = LS[k], LL[k], 0.03, LR[k]
         P = np.stack([cs + R * np.cos(ang), cl + R * np.sin(ang), np.full(ang.size, cy)], -1)
-        if k == XZ:   # tilt the standing leaf with the bend (toward the camera when pressed)
-            P[:, 2] += (P[:, 0] - cs) * (0.35 * (LEAF_H - cy) / 0.62 + 0.12)
-            st = np.array([[0, 0, 0.0], [cs * 0.4, 0, cy * 0.55], [cs, 0, cy]])
+        if k == XZ:   # tilt the standing leaf with the bend (v7: back against the launch direction JD when pressed)
+            P[:, 2] += ((P[:, 0] - cs) * m8.JD[0] + (P[:, 1] - cl) * m8.JD[1]) * (0.35 * (LEAF_H - cy) / 0.62 + 0.12)
+            st = np.array([[0, 0, 0.0], [cs * 0.4, cl * 0.4, cy * 0.55], [cs, cl, cy]])
             qs = c.proj(st)
             if (qs[:, 2] > 0.2).all(): dr.line([tuple(p[:2]) for p in qs], fill=col(CYAN * 0.8, 230), width=max(1, int(W / 320)))
         qq = c.proj(P)
