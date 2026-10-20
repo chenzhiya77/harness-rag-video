@@ -19,7 +19,7 @@ STEM_C = hexlin('#3A5A2C')
 def smooth(a, b, x): return smoothstep(a, b, x)
 
 # ---------------------------------------------------------------- far shore: trees "like a cloud of smoke"
-def tree_profile(n=8192, seed=5):
+def tree_profile(n=8192, seed=5, hills=True):
     rng = np.random.default_rng(seed)
     az = (np.arange(n) + 0.5) / n * 360 - 180
     a = np.radians(az); h = np.zeros(n)
@@ -32,6 +32,8 @@ def tree_profile(n=8192, seed=5):
         d = (az - c + 180) % 360 - 180
         lob = np.maximum(lob, amp * np.sqrt(np.clip(1 - (d / w) ** 2, 0, 1)))
     el = 1.2 + 2.4 * h + 1.1 * lob
+    if not hills:                                   # F8w v10: the low far hills are replaced by the 鸣沙山 ring (dune10)
+        return az.astype(np.float32), (0.9 + 1.7 * h + 0.8 * lob).astype(np.float32)
     for c, w, hh in ((-40, 6.5, 3.2), (22, 5.0, 2.6), (-70, 7.0, 2.8), (48, 8.0, 2.0), (-12, 3.0, 1.2)):
         d = (az - c + 180) % 360 - 180
         el = np.maximum(el, 1.2 + hh * np.clip(1 - (d / w) ** 2, 0, 1) ** 0.5 + 1.1 * h + 0.6 * lob)
@@ -43,7 +45,8 @@ class AirScene:
         s.dune = dune                                   # dune10.DuneEnv (F8w v10: 鸣沙山 ridge + campfire), None = v9 far shore
         s.fp = math.degrees(1.0 / cam.F)                # pixel footprint (deg) of the primary rays
         s.sky = TX['sky']
-        s.taz, s.tel = tree_profile(seed=seed)
+        s.taz, s.tel = tree_profile(seed=seed, hills=dune is None)
+        s.shore = SHORE if dune is None else 30.0       # with the dune: reeds / shrubs on the previz shoreline (~30 m)
         s.tnoise = ntile(512, 1.6, seed + 1, 4)
         g, T = wave_tex(512, 2.4, seed + 2, slope=0.075)
         s.wave = [(g, T)]
@@ -72,7 +75,7 @@ class AirScene:
         col = col * (1 - tr)[:, None] + tc * tr[:, None]
         if mist:
             yy = np.maximum(y, 0.004)
-            dist = np.where(tr > 0.5, SHORE / np.maximum(np.cos(np.radians(el)), 0.2), 1e4)
+            dist = np.where(tr > 0.5, s.shore / np.maximum(np.cos(np.radians(el)), 0.2), 1e4)
             if s.dune is not None: dist = np.where((tr <= 0.5) & (dal > 0.5), ddist, dist)
             tau = MIST_RHO * MIST_H / yy * math.exp(-h0 / MIST_H) * (1 - np.exp(-np.minimum(dist * yy / MIST_H, 60)))
             # extra low haze band hugging the far water

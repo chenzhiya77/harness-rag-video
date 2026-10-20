@@ -37,8 +37,9 @@
   - ⚠️ af95f10 已推送之后的调色改动未提交、已丢失：air9.py 加 `tree_profile(..., hills=)` 并把岸边改 30 m；
     dune10.py 的 `SAND_AMB` 提到 `#3A4268` 并调环境光；预览在 running 状态被取消。仓库仍是旧版（`#2A3054`、
     无 `hills=` 参数）；重放命令见 `docs/chat-archive/2026-10-17_2026-10-20/notion_chat_final_segment.md` seq 13512 / 13526
-  - [ ] 1a 重做丢失的改动：air9 `tree_profile(..., hills=)`、有沙脊时去掉低矮远山、岸边 30 m（seq 13512）；
+  - [x] 1a 重做丢失的改动：air9 `tree_profile(..., hills=)`、有沙脊时去掉低矮远山、岸边 30 m（seq 13512）；
         dune10 `SAND_AMB` → `#3A4268`、`k_amb` / `k_moon` / `k_crest`、滑落纹、近脊亮脚下暗（seq 13526）
+        ✅ 已重做并推送；另加预览工具 `tools8/band10.py`（只渲远景带：`PYTHONPATH=. python3 tools8/band10.py SS TAG Y0 Y1 [k=v]`，TAG=v9 为无沙脊对照）
   - [ ] 1b 远景带 1.0 预览并调色：沙脊暗面、月光面、脊线亮边、篝火
   - [ ] 1c f9w_base.py 接 dune10 → 出图 ch2_F8w_v10.jpg / ch2_F8w_v10_clean.jpg；v9 移到 out/old/
 - [ ] 目标 4：previz 立叶 + 潭心挖深

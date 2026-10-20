@@ -27,13 +27,13 @@ class Terrain:
     def sl(s, s_, l_):
         x, z = m8.sl2world(s_, l_); return s(x, z)
 
-SAND_AMB = hexlin('#2A3054'); SAND_MOON = hexlin('#C9CDE4'); RIM_C = hexlin('#E2EAF8'); FIRE_C = hexlin('#FF8F45')
+SAND_AMB = hexlin('#3A4268'); SAND_MOON = hexlin('#C9CDE4'); RIM_C = hexlin('#E2EAF8'); FIRE_C = hexlin('#FF8F45')
 FLAME_IN = hexlin('#FFE9B8'); FLAME_OUT = hexlin('#FF7A30'); SMOKE_C = hexlin('#A7B3D6')
 PSI_MOON = -10.0                      # uw9 yaw of the moon
 
 class DuneEnv:
-    def __init__(s, cam_uw, psi0=-66.0, psi1=80.0, dpsi=0.04, el1=21.0, de=0.02, k_amb=0.011, k_moon=0.055, k_fire=1.6,
-                 k_rim=0.50, k_crest=0.10, verbose=True):
+    def __init__(s, cam_uw, psi0=-66.0, psi1=80.0, dpsi=0.04, el1=21.0, de=0.02, k_amb=0.040, k_moon=0.030, k_fire=1.6,
+                 k_rim=0.50, k_crest=0.04, verbose=True):
         t0 = time.time()
         T = Terrain(); s.T = T
         c = m8.uw2sl(np.asarray(cam_uw, float)); s.c = c; y0 = float(c[2])
@@ -75,6 +75,14 @@ class DuneEnv:
         fl = np.clip((n * dF).sum(-1) / np.maximum(dd, 1e-3), 0, 1) * 0.6 / (1 + (dd / 1.4) ** 2) + 0.4 / (1 + (dd / 0.7) ** 2)
         nz_ = cv2.resize(fbm_tile(512, 2.2, 31, kmin=2).astype(np.float32), (nP, nE))
         tex = 1.0 + 0.10 * (nz_ - nz_.mean()) / (nz_.std() + 1e-6)
+        # slip-face grain-flow streaks: fine in azimuth, long down the fall line (~vertical in this map)
+        st = fbm_tile(512, 2.0, 41, kmin=3).astype(np.float32); st = (st - st.mean()) / (st.std() + 1e-6)
+        st = cv2.resize(st, (nP * 2, 64))[:, ::2]; st = cv2.resize(st, (nP, nE), interpolation=cv2.INTER_LINEAR)
+        tex = tex * (1.0 + 0.07 * st)
+        # sky fill: a little brighter toward the crest (open sky, thinner shadow of the ring), darker at the foot
+        sk_c = np.interp(P_, s.psi_f, s.sky_f).astype(np.float32)
+        hgt = np.clip(E_ / np.maximum(sk_c, 0.5), 0, 1)
+        tex = tex * (0.72 + 0.38 * hgt ** 1.3)
         # soft sand ripples along the contours (very faint), only on the lit flanks
         rip = 0.93 + 0.07 * np.sin(hy / 0.55 * 2 * np.pi + 3.0 * nz_)
         lit = np.clip(ndl, 0, 1) ** 0.9 * rip
