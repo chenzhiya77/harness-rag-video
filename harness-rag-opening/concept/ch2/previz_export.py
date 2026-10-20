@@ -542,7 +542,7 @@ print('v6 hall: %d stems (%d skipped near the camera / fish path), %d other 藕'
 Ld8 = np.array([-math.cos(math.radians(M8.EW)), 0.0, -math.sin(math.radians(M8.EW))])
 shafts = []
 for (ss, ll, w, a) in ((M8.FACE[0] + 0.6, M8.FACE[1], 0.42, 46), (-5.5, -1.6, 0.3, 22), (-1.0, 1.4, 0.26, 18), (-8.0, 0.8, 0.3, 16)):
-    end = np.array([ss, ll, -M8.DEPTH + 0.3]); top = end - Ld8 * (-end[2] / Ld8[2])
+    end = np.array([ss, ll, -M8.DEPTH + 0.3]); top = end - Ld8 * (end[2] / Ld8[2])      # top on the surface (sketch8 had the sign flipped)
     shafts.append(r4(w8(top), 3) + r4(w8(end), 3) + [round(w / U_, 3), round(a / 255, 3)])
 threads, stars = [], []
 for dl, ds in ((-0.25, 1.4), (0.3, 2.3)):
@@ -573,7 +573,8 @@ keys8 = dict(TS0=M8.TS0, TB=M8.TB, TP0=M8.TP0, TP1=M8.TP1, TL=M8.TL, SM0=M8.SM0,
 seg8 = dict(t0=TE, leaf=leaf8, lant=lant, moon=r4(v8(M8.MOON), 5), moon_uw=r4(v8(M8.MOON_UW), 5), moon_d=M8.MOON_D,
             snell=round(M8.SNELL, 3), neff=M8.NEFF, depth=round(M8.DEPTH / U_, 4), stem_base=r4(w8(M8.STEM_BASE), 4),
             face=r4(w8(M8.FACE), 4), face_n=r4(v8(M8.FACE_N), 5), face_r=round(M8.FACE_R / U_, 4), root_len=round(2.6 / U_, 4),
-            stems=stems, roots=roots, shafts=shafts, threads=threads, stars=stars, bird_l=M8.BIRD_L, fish_l=M8.FISH_L)
+            stems=stems, roots=roots, shafts=shafts, threads=threads, stars=stars, bird_l=M8.BIRD_L, fish_l=M8.FISH_L,
+            sw=r4(SW8, 6), lw=r4(LW8, 6))
 
 # ------------------------------------------------------------------ write
 scene = dict(

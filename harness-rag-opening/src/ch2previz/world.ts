@@ -2,10 +2,28 @@
  * Ch2 previz world (three.js, imperative).  Data comes from ch2_concept/previz_export.py -> public/ch2previz/.
  * World units u (1 u = 0.39 m), y up.  Camera / bird poses are sampled at 60 Hz in Python so the keyframes match
  * the concept frames exactly (F6b 30.2 s, F6c 33.4 s).
+ * v6: from 40 s on (when scene.json carries seg8) the frame is handed to Seg8World (world8.ts).
  */
 import * as THREE from 'three';
+import {Seg8World} from './world8';
 
 type Row = number[];
+/** v6 · 40–58 s rows from m8 (u; leaf [x, y, z, θ], lant [x, y, z, on] at 60 Hz from seg8.t0) */
+export interface Seg8 {
+  t0: number; leaf: Row[]; lant: Row[];
+  moon: number[]; moon_uw: number[]; moon_d: number; snell: number; neff: number; depth: number;
+  stem_base: number[]; face: number[]; face_n: number[]; face_r: number; root_len: number;
+  stems: Row[]; roots: Row[]; shafts: Row[]; threads: Row[]; stars: Row[];
+  bird_l: number; fish_l: number; sw: number[]; lw: number[];
+}
+export interface FrameInfo {
+  alt: number; pitch: number; lens: number; birdDist: number;
+  /** 画里的月亮在哪：画内 / 倒影 / 窗里 / 无 */
+  moon?: string;
+  uw?: boolean;
+  /** waterline across the frame (fraction from the top) while the lens straddles the surface */
+  split?: number | null;
+}
 export interface PrevizData {
   m_per_u: number; t0: number; t1: number; fps_samples: number;
   keys: {TC: number; T1: number; T3: number; TB: number; TL: number; TE: number};
@@ -17,6 +35,9 @@ export interface PrevizData {
   /** v5: 「玄奘」 standing leaf (u): leaf height above the water, radius, stalk radius, pond floor under it */
   stand?: {h: number; r: number; stem: number; base: number};
   edges: number[][]; clouds: Row[];
+  keys8?: Record<string, number>;
+  seg8?: Seg8;
+  model8?: {t: number[]; cam_h: number[]; cam_v: number[]; bird_h: number[]; dist: number[]; share: number[]};
 }
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -168,9 +189,31 @@ export class World {
   cloudSrc: {p: THREE.Vector3; sx: number; sy: number; c: THREE.Color; a: number; k: number}[] = [];
   entMat: THREE.PointsMaterial;
   beamMats: THREE.MeshBasicMaterial[] = [];
+  // handles the v6 segment (world8.ts) restyles or hides
+  W: number;
+  H: number;
+  key: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  terrain: THREE.Mesh;
+  terrainGeo: THREE.BufferGeometry;
+  water0: THREE.Mesh;
+  pondGlow: THREE.Mesh;
+  leafMesh: THREE.InstancedMesh;
+  entPts: THREE.Points;
+  fireObjs: THREE.Object3D[] = [];
+  beams: THREE.Mesh[] = [];
+  xzLeaf: THREE.Mesh | null = null;
+  xzLeafPos0 = new THREE.Vector3();
+  xzStalk: THREE.Mesh | null = null;
+  xzEnt = -1;
+  xzEntPos0 = new THREE.Vector3();
+  dotTex: THREE.Texture;
+  s8: Seg8World | null = null;
 
   constructor(canvas: HTMLCanvasElement, D: PrevizData, heights: Float32Array, wet: Uint8Array, W: number, H: number) {
     this.D = D;
+    this.W = W;
+    this.H = H;
     const r = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance'});
     r.setPixelRatio(window.devicePixelRatio || 1);
     r.setSize(W, H, false);
@@ -184,7 +227,10 @@ export class World {
     const key = new THREE.DirectionalLight(lin('#C9D2FF'), 1.05);
     key.position.set(D.L_KEY[0] * 1000, D.L_KEY[1] * 1000, D.L_KEY[2] * 1000);
     S.add(key);
-    S.add(new THREE.HemisphereLight(lin('#6E74B8'), lin('#17182A'), 0.6));
+    const hemi = new THREE.HemisphereLight(lin('#6E74B8'), lin('#17182A'), 0.6);
+    S.add(hemi);
+    this.key = key;
+    this.hemi = hemi;
 
     // ---- terrain
     const N = D.grid.N;
@@ -218,11 +264,14 @@ export class World {
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     tg.setIndex(new THREE.BufferAttribute(idx, 1));
     tg.computeVertexNormals();
-    S.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({vertexColors: true})));
+    this.terrainGeo = tg;
+    this.terrain = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({vertexColors: true}));
+    S.add(this.terrain);
 
     // ---- water + the 潭's glow
     const water = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({color: lin('#081F28')}));
     S.add(water);
+    this.water0 = water;
     const glowTex = radialTex(256, [[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.45)'], [1, 'rgba(255,255,255,0)']]);
     const glow = new THREE.Mesh(
       new THREE.CircleGeometry(190, 64).rotateX(-Math.PI / 2),
@@ -230,6 +279,7 @@ export class World {
     );
     glow.position.set(D.T_W[0], 0.12, D.T_W[2]);
     S.add(glow);
+    this.pondGlow = glow;
 
     // ---- leaves (flat discs; 「玄奘」 stands on a stalk), entity sparks, relation lines
     const L = D.leaves;
@@ -249,6 +299,7 @@ export class World {
       leafMesh.setColorAt(i, lin(tgt ? '#FFD27A' : L.ent[i] ? '#357A63' : L.bud[i] ? '#285446' : '#1D3D33'));
     }
     S.add(leafMesh);
+    this.leafMesh = leafMesh;
     if (ST) {
       // 1.05 m above the water: a shallow funnel (rim 0.1 R above the centre) on a stalk that goes down to the −4.6 m floor
       const lg0 = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
@@ -264,14 +315,26 @@ export class World {
       );
       stalk.position.set(D.T_W[0], (ST.h + ST.base) / 2, D.T_W[2]);
       S.add(leaf, stalk);
+      this.xzLeaf = leaf;
+      this.xzLeafPos0.copy(leaf.position);
+      this.xzStalk = stalk;
     }
     const dotTex = radialTex(64, [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.6)'], [1, 'rgba(255,255,255,0)']]);
+    this.dotTex = dotTex;
     const ep: number[] = [];
-    for (let i = 0; i < nL; i++) if (L.ent[i]) ep.push(L.x[i], (L.dT[i] < 0.5 && ST ? ST.h : 0) + 0.6, L.z[i]);
+    for (let i = 0; i < nL; i++)
+      if (L.ent[i]) {
+        if (L.dT[i] < 0.5 && ST) {
+          this.xzEnt = ep.length / 3;
+          this.xzEntPos0.set(L.x[i], ST.h + 0.6, L.z[i]);
+        }
+        ep.push(L.x[i], (L.dT[i] < 0.5 && ST ? ST.h : 0) + 0.6, L.z[i]);
+      }
     const eg = new THREE.BufferGeometry();
     eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
     this.entMat = new THREE.PointsMaterial({size: 2.6, map: dotTex, color: lin('#8BEBFF'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false});
-    S.add(new THREE.Points(eg, this.entMat));
+    this.entPts = new THREE.Points(eg, this.entMat);
+    S.add(this.entPts);
     const lp: number[] = [], lc: number[] = [];
     const A = [0.9, 0.6, 0.4, 0.26, 0.16, 0.1];
     const cy = lin('#7FE3FF');
@@ -295,6 +358,7 @@ export class World {
     fireGlow.scale.setScalar(10);
     fireGlow.position.copy(fireCore.position);
     S.add(fireCore, fireGlow);
+    this.fireObjs.push(fireCore, fireGlow);
     const fl = new THREE.PointLight(lin('#FF9A3C'), 2500, 120, 2);
     fl.position.set(F[0], F[1] + 4, F[2]);
     S.add(fl);
@@ -308,6 +372,7 @@ export class World {
       cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
       cyl.position.set(D.T_W[0], D.T_W[1], D.T_W[2]).addScaledVector(up, BL / 2);
       this.beamMats.push(m);
+      this.beams.push(cyl);
       S.add(cyl);
     }
 
@@ -414,6 +479,9 @@ export class World {
     this.cloudMesh.frustumCulled = false;
     this.cloudMesh.renderOrder = 10;
     S.add(this.cloudMesh);
+
+    // ---- v6: 40–58 s (F7 → 入水 → 莲根殿堂) builds on top of everything above
+    if (D.seg8) this.s8 = new Seg8World(this);
   }
 
   sample(t: number) {
@@ -422,7 +490,7 @@ export class World {
     return {cam: D.cam[i], bird: D.bird[i], i};
   }
 
-  render(t: number) {
+  render(t: number): FrameInfo {
     const D = this.D;
     const {cam, bird, i} = this.sample(t);
     const K = D.keys;
@@ -531,6 +599,10 @@ export class World {
     });
     P.needsUpdate = Z.needsUpdate = Co.needsUpdate = Ki.needsUpdate = true;
 
+    if (this.s8) {
+      if (t >= this.s8.t0) return this.s8.frame(t, i, cam, dB * D.m_per_u);
+      this.s8.reset();
+    }
     this.renderer.render(S, C);
     const gl = this.renderer.getContext();
     gl.finish();

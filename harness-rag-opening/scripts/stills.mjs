@@ -18,7 +18,7 @@ const composition = await selectComposition({serveUrl, id: process.env.COMP || '
 for (const f of frames) {
   const t0 = Date.now();
   const out = path.join(outDir, `s${String(f).padStart(3, '0')}.${process.env.FMT || 'jpeg'}`.replace('.jpeg', '.jpg'));
-  await renderStill({composition, serveUrl, frame: f, output: out, scale: Number(process.env.SCALE || 0.5), imageFormat: process.env.FMT || 'jpeg', jpegQuality: 88, puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error', inputProps: JSON.parse(process.env.PROPS || '{}')});
+  await renderStill({composition, serveUrl, frame: f, output: out, scale: Number(process.env.SCALE || 0.5), imageFormat: process.env.FMT || 'jpeg', ...((process.env.FMT || 'jpeg') === 'jpeg' ? {jpegQuality: 88} : {}), puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error', inputProps: JSON.parse(process.env.PROPS || '{}')});
   console.log(f, out, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 }
 await browser.close({silent: true});

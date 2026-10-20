@@ -7,7 +7,7 @@ import {AbsoluteFill, Img, continueRender, delayRender, staticFile, useCurrentFr
 import {PrevizData, World, clamp, sstep} from './world';
 
 export const PREVIZ_T0 = 26.0;
-export const PREVIZ_T1 = 40.0;
+export const PREVIZ_T1 = 58.0;
 const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
 const MONO = '"Liberation Mono", monospace';
 
@@ -107,7 +107,8 @@ const Timeline: React.FC<{t: number}> = ({t}) => {
   );
 };
 
-export const Ch2Previz: React.FC<{hud?: boolean}> = ({hud = true}) => {
+/** warm: render this time first, then the frame (regression check that 40–58 s puts the shared scene back for t < 40) */
+export const Ch2Previz: React.FC<{hud?: boolean; warm?: number}> = ({hud = true, warm}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const t = PREVIZ_T0 + frame / fps;
@@ -136,6 +137,7 @@ export const Ch2Previz: React.FC<{hud?: boolean}> = ({hud = true}) => {
   useLayoutEffect(() => {
     if (!ready || !worldRef.current) return;
     const h = delayRender('ch2 previz: frame');
+    if (warm !== undefined) worldRef.current.render(warm);
     setInfo(worldRef.current.render(t));
     continueRender(h);
   }, [ready, t]);
