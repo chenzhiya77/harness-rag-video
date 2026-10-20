@@ -1,4 +1,4 @@
-# previz_export.py — scene + camera / bird paths for the ch2 26–40 s three.js previz (Remotion: Ch2Previz)
+# previz_export.py — scene + camera / bird paths for the ch2 26–58 s three.js previz (Remotion: Ch2Previz)
 # units: world units u (1 u = 0.39 m), y up.  Output -> harness-rag-opening/public/ch2previz/
 import sys, os, math, json
 sys.argv = ['x']
@@ -454,9 +454,130 @@ for k in range(190):
 CL = np.array(CL, np.float32)
 print('cloud sprites', len(CL))
 
+# ------------------------------------------------------------------ v6 (40–58 s): F7 -> 弹射 -> 入水 -> F8a -> F8b, from m8
+# 40–58 s comes straight from the m8 motion model (the same code curve8 / layout8 / sketch8 draw), appended to the 26–40 s
+# rows (which stay bit-identical).  m8's local frame (s, l, y), metres: s toward the moon azimuth (26 deg), l to the right,
+# y up from the water, origin = T_W.  (s, l, y) is left-handed in the previz world, so vectors are mapped component-wise.
+import m8 as M8
+T8 = M8.TE
+ts8 = np.round(TE + np.arange(1, int(round((T8 - TE) * FPS_S)) + 1) / FPS_S, 6)
+SW8, LW8, UP8 = np.array([M8.FSH, 0.0, M8.FSL]), np.array([M8.RSH, 0.0, M8.RSL]), np.array([0.0, 1.0, 0.0])
+def v8(d):                                    # direction (s, l, y) -> world
+    d = np.asarray(d, float); return d[..., :1] * SW8 + d[..., 1:2] * LW8 + d[..., 2:3] * UP8
+def w8(p): return v8(p) / U_ + T_W           # point (s, l, y) m -> world u
+def rot8(x, th):                              # rotate about the l axis by th: lifts the +s side (l x s = up)
+    return x * math.cos(th) + np.cross(LW8, x) * math.sin(th) + LW8 * np.dot(LW8, x) * (1 - math.cos(th))
+def r4(v, n=4): return [round(float(x), n) for x in v]
+# camera
+C8 = M8.cam_pos(ts8); PH8, PT8 = M8.cam_rot(ts8); VF8 = M8.vfov(ts8)
+for k in range(len(ts8)):
+    ph, th = math.radians(PH8[k]), math.radians(PT8[k])
+    f = np.array([math.cos(th) * math.cos(ph), math.cos(th) * math.sin(ph), math.sin(th)])
+    r = np.array([-math.sin(ph), math.cos(ph), 0.0]); u = np.cross(f, r)
+    cam_rows.append(r4(w8(C8[k])) + r4(quat_from_basis(v8(r), v8(u), v8(f)), 6) + [round(float(VF8[k]), 4), int(round(M8.vf2mm(VF8[k])))])
+# 「玄奘」 leaf: centre (bends back toward the camera, springs forward) and tilt (sketch8's slope, rest tilt eased in 43.6–45)
+LS8, LY8 = M8.leaf_top(ts8)
+TH8 = np.arctan(0.35 * (M8.LEAF_H - LY8) / 0.62 + 0.12 * sstep(43.6, 45.0, ts8))
+leaf8 = [r4(w8([LS8[k], 0.0, LY8[k]])) + [round(float(TH8[k]), 5)] for k in range(len(ts8))]
+# bird -> fish: position from m8; body along the story-time velocity (banked by the lift a - g), spread as sketch8
+B8 = M8.bird_pos(ts8); TAU8 = M8.tau(ts8); hS = 0.004
+Bm, Bp = M8.bird_pos(M8.untau(TAU8 - hS)), M8.bird_pos(M8.untau(TAU8 + hS))
+V8s = (Bp - Bm) / (2 * hS); A8s = (Bp - 2 * B8 + Bm) / hS ** 2
+fb40 = np.array(bird_rows[-1][3:6]); psi40 = math.atan2(fb40 @ LW8, fb40 @ SW8)
+LAUNCH8 = nrm(v8([M8.VS0, 0.0, M8.VY0]))
+prev_f = prev_d = None
+for k, t in enumerate(ts8):
+    if t < M8.TL:                             # on the leaf: turns to face the moon (44–44.9), rides the leaf's tilt
+        psi = psi40 * (1 - sstep(44.0, 44.9, t))
+        fb = rot8(math.cos(psi) * SW8 + math.sin(psi) * LW8, TH8[k]); dors = rot8(UP8, TH8[k])
+        wl = 0.5 * float(sstep(M8.TP1, M8.TL, t))                     # the rebound already pitches it toward the launch
+        fb = nrm((1 - wl) * fb + wl * LAUNCH8)
+    else:
+        uw_ = t > M8.TENT; v = v8(V8s[k]); sp_ = np.linalg.norm(v)
+        tgt = v / sp_ if sp_ > (0.08 if uw_ else 0.15) else prev_f
+        fb = nrm(prev_f + (tgt - prev_f) * (1 - math.exp(-(1 / FPS_S) / (0.18 if uw_ else 0.035))))
+        up_p = UP8 - np.dot(UP8, fb) * fb
+        wb = 0.5 * float(sstep(M8.tA + 0.05, M8.tA + 0.35, t)) * (1 - float(sstep(49.15, 49.40, t)))
+        if wb > 0:                            # bank into the wing-over: lift = a - g (story time), clamped
+            Lf = v8(A8s[k] + np.array([0.0, 0.0, M8.G])); Lf = Lf - np.dot(Lf, fb) * fb
+            nl = np.linalg.norm(Lf); Lf = Lf * min(1.0, 2.0 * M8.G / nl) if nl > 1e-9 else Lf
+            up_p = up_p + wb * Lf / M8.G
+        dors = nrm(prev_d + (nrm(up_p) - prev_d) * (1 - math.exp(-(1 / FPS_S) / (0.2 if uw_ else 0.06))))
+    prev_f, prev_d = fb, dors
+    if t <= M8.TL: spread = 0.0
+    elif t < M8.SM1: spread = (0.45 + 0.55 * (t - M8.TL) / (M8.SM1 - M8.TL)) * float(sstep(M8.TL - 0.02, M8.TL + 0.15, t))
+    else: spread = 1.0 - float(sstep(M8.SM2, M8.SM3, t))
+    bscale = 1.0 - float(sstep(49.60, 49.78, t)); fscale = float(sstep(49.95, 50.20, t))
+    dors = dors - np.dot(dors, fb) * fb; rgt = nrm(np.cross(dors, fb)); dors = np.cross(fb, rgt)
+    bird_rows.append(r4(w8(B8[k])) + r4([*fb, *dors], 5) + [round(spread, 4), round(bscale, 4), round(fscale, 4)])
+for row in bird_rows[:len(ts)]: row.append(0.0)                       # 12th value: fish scale (0 before 40 s)
+# continuity at 40.0 (last 26–40 row vs first m8 row, 1/60 s later)
+_c0, _c1 = np.array(cam_rows[len(ts) - 1]), np.array(cam_rows[len(ts)])
+_vprev = (np.array(cam_rows[len(ts) - 1][:3]) - np.array(cam_rows[len(ts) - 2][:3])) * FPS_S * U_
+_vnext = (_c1[:3] - _c0[:3]) * FPS_S * U_
+print('v6 seam 40.0: cam v %s -> %s m/s, quat dot %.6f, vfov %.2f -> %.2f' % (np.round(_vprev, 3), np.round(_vnext, 3),
+      abs(float(np.dot(_c0[3:7], _c1[3:7]))), _c0[7], _c1[7]))
+# under water: other stems (the hall's pillars), other 藕 on the mud, 玄奘's 藕 + cut face, moon shafts, 牵丝, #02 / #07
+LSm, LLm = M8.world2sl(LX * U_, LZ * U_)
+_tc = np.arange(49.80, T8 + 1e-9, 1 / 240); _CP = M8.cam_pos(_tc); _FP = M8.bird_pos(np.arange(M8.TENT, T8 + 1e-9, 1 / 240))
+def _seg_min(P0, P1, Q):                      # min distance from points Q to the segment P0 P1
+    d = P1 - P0; a = np.clip(((Q - P0) @ d) / (d @ d), 0, 1); return float(np.min(np.linalg.norm(Q - (P0 + a[:, None] * d), axis=1)))
+iXZ = int(np.argmin(dT))
+stems, roots, nskip = [], [], 0
+rr8 = np.random.default_rng(81)
+AX8 = -M8.FACE_N; R0, R1 = M8.FACE, M8.FACE + AX8 * 2.6
+for i in np.argsort(np.hypot(LSm + 4.5, LLm + 1.0)):
+    if i == iXZ or np.hypot(LSm[i] + 4.5, LLm[i] + 1.0) > 22.0: continue
+    P0 = np.array([LSm[i], LLm[i], 0.0]); P1 = np.array([LSm[i] - 0.15, LLm[i], -M8.DEPTH + 0.25])
+    if _seg_min(P0, P1, _CP) < 0.45 or _seg_min(P0, P1, _FP) < 0.30: nskip += 1; continue
+    stems.append(r4(w8(P0), 3) + r4(w8(P1), 3))
+    if np.hypot(LSm[i] + 4.5, LLm[i] + 1.0) < 15.0:                 # its 藕, lying on the mud under the stem
+        yaw = rr8.uniform(0, 2 * math.pi); Lr = rr8.uniform(1.4, 2.4); Rr = rr8.uniform(0.13, 0.19)
+        ax = np.array([math.cos(yaw), math.sin(yaw), 0.0]); c0 = np.array([P1[0], P1[1], -M8.DEPTH + Rr]) + ax * rr8.uniform(-0.3, 0.3) * Lr
+        Q0, Q1 = c0 - ax * Lr / 2, c0 + ax * Lr / 2
+        if _seg_min(Q0, Q1, _CP) < 0.9 or _seg_min(Q0, Q1, _FP) < 0.5: continue
+        if min(_seg_min(Q0, Q1, np.linspace(R0, R1, 40)), _seg_min(R0, R1, np.linspace(Q0, Q1, 40))) < 2 * (Rr + M8.FACE_R) + 0.15: continue
+        roots.append(r4(w8(Q0), 3) + r4(w8(Q1), 3) + [round(Rr / U_, 3)])
+print('v6 hall: %d stems (%d skipped near the camera / fish path), %d other 藕' % (len(stems), nskip, len(roots)))
+Ld8 = np.array([-math.cos(math.radians(M8.EW)), 0.0, -math.sin(math.radians(M8.EW))])
+shafts = []
+for (ss, ll, w, a) in ((M8.FACE[0] + 0.6, M8.FACE[1], 0.42, 46), (-5.5, -1.6, 0.3, 22), (-1.0, 1.4, 0.26, 18), (-8.0, 0.8, 0.3, 16)):
+    end = np.array([ss, ll, -M8.DEPTH + 0.3]); top = end - Ld8 * (-end[2] / Ld8[2])
+    shafts.append(r4(w8(top), 3) + r4(w8(end), 3) + [round(w / U_, 3), round(a / 255, 3)])
+threads, stars = [], []
+for dl, ds in ((-0.25, 1.4), (0.3, 2.3)):
+    P0 = M8.FACE + np.array([0.02, dl * 0.4, 0.05]); P1 = np.array([P0[0] + ds, P0[1] + dl * 3, -0.05])
+    threads.append(r4(w8(P0), 3) + r4(w8(P1), 3)); stars.append(r4(v8(nrm(P1 - P0)), 5))
+# 马灯 (the LLM): follows in at F8a, comes close for the reading (F8b), rises with the camera at the end
+def _bp(t, x, y, d):
+    c = M8.Cam(t); D = c.f + ((x - 0.5) * c.W / c.F) * c.r - ((y - 0.5) * c.H / c.F) * c.u; return c.pos + d * nrm(D)
+LA, LB = _bp(M8.TA8, 0.32, 0.21, 2.0), _bp(M8.TB8, 0.44, 0.11, 1.45)
+LK = [(50.40, LA + [0.35, 0.25, 1.55]), (M8.TA8, LA), (52.4, LA + (LB - LA) * 0.55 + [0, 0, 0.25]), (M8.TB8, LB),
+      (56.0, LB + [0.05, 0.0, 0.05]), (T8, LB + [0.35, 0.1, 0.85])]
+_lt = [k[0] for k in LK]; _lp = np.array([k[1] for k in LK])
+lant = [r4(w8([float(M8.pchip(_lt, _lp[:, j], [t])[0]) for j in range(3)]), 3) + [round(float(sstep(50.4, 50.95, t)), 3)] for t in ts8]
+# HUD model (10 Hz): camera height / speed, subject height / distance / share of the frame width
+_k10 = np.arange(0, len(ts8) + 1, 6); _t10 = np.concatenate([[TE], ts8])[_k10]
+_C = np.concatenate([[M8.cam_pos(np.array([TE]))[0]], C8]); _B = np.concatenate([[M8.bird_pos(np.array([TE]))[0]], B8])
+_spd = np.linalg.norm(np.gradient(_C, 1.0 / FPS_S, axis=0), axis=1)
+_vf = np.concatenate([[39.8], VF8]); _dd = np.linalg.norm(_B - _C, axis=1)
+_tt = np.concatenate([[TE], ts8]); _Ls = np.where(_tt <= M8.TENT, M8.BIRD_L, M8.FISH_L)
+_sh = 100 * _Ls * (540 / np.tan(np.radians(_vf / 2))) / (_dd * 1920)
+model8 = dict(t=[round(float(t), 3) for t in _t10], cam_h=r4(_C[_k10, 2], 3), cam_v=r4(_spd[_k10], 3), bird_h=r4(_B[_k10, 2], 3),
+              dist=r4(_dd[_k10], 3), share=r4(_sh[_k10], 2))
+for tt in (40.0, 44.6, 45.55, 46.3, 47.3, 48.1, 49.5, 49.85, 51.0, 52.5, 54.0, 58.0):
+    k = int(round((tt - TE) * FPS_S)); print('  %.2f cam (%.2f, %.2f, %+.2f) m  %.1f m/s  vfov %.1f  subject %.2f m  %.1f%% of the frame width' % (
+        tt, *_C[k], _spd[k], _vf[k], _dd[k], _sh[k]))
+keys8 = dict(TS0=M8.TS0, TB=M8.TB, TP0=M8.TP0, TP1=M8.TP1, TL=M8.TL, SM0=M8.SM0, SM1=M8.SM1, SM2=M8.SM2, SM3=M8.SM3, tA=round(M8.tA, 3),
+             TW=M8.TW, TENT=M8.TENT, TCUT=M8.TCUT, TA8=M8.TA8, TB8=M8.TB8, TE=T8)
+seg8 = dict(t0=TE, leaf=leaf8, lant=lant, moon=r4(v8(M8.MOON), 5), moon_uw=r4(v8(M8.MOON_UW), 5), moon_d=M8.MOON_D,
+            snell=round(M8.SNELL, 3), neff=M8.NEFF, depth=round(M8.DEPTH / U_, 4), stem_base=r4(w8(M8.STEM_BASE), 4),
+            face=r4(w8(M8.FACE), 4), face_n=r4(v8(M8.FACE_N), 5), face_r=round(M8.FACE_R / U_, 4), root_len=round(2.6 / U_, 4),
+            stems=stems, roots=roots, shafts=shafts, threads=threads, stars=stars, bird_l=M8.BIRD_L, fish_l=M8.FISH_L)
+
 # ------------------------------------------------------------------ write
 scene = dict(
-    units='u', m_per_u=U_, t0=T0, t1=TE, fps_samples=FPS_S,
+    units='u', m_per_u=U_, t0=T0, t1=T8, fps_samples=FPS_S,
     keys=dict(TC=TC, T1=T1, T3=T3, TB=TB, TL=TL, TE=TE),
     T_W=T_W.tolist(), DB=DB.tolist(), ceil=CEIL, L_KEY=F6.L_KEY.tolist(), fire=F6.campfire_pos().tolist(),
     stand=dict(h=round(LEAF_H_M / U_, 4), r=round(0.60 * LS, 3), stem=round(STEM_R_M / U_, 4), base=round(BED_TW, 3)),
@@ -466,7 +587,7 @@ scene = dict(
                cam_v=[round(float(v), 2) for v in M_CV[::6]], bird_h=[round(float(v), 2) for v in M_BH[::6]]),
     leaves=dict(x=[round(float(v), 2) for v in LX], z=[round(float(v), 2) for v in LZ], r=[round(float(v), 2) for v in lr],
                 ent=[int(v) for v in ent], bud=[int(v) for v in bud], dT=[round(float(v), 1) for v in dT]),
-    edges=E,
+    edges=E, keys8=keys8, seg8=seg8, model8=model8,
     clouds=[[round(float(v), 3) for v in row] for row in CL],
 )
 json.dump(scene, open(OUT + '/scene.json', 'w'), separators=(',', ':'))
