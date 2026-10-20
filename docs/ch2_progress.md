@@ -57,7 +57,9 @@
       （环境图差 ≤4e-7）。静帧渲染用 `GL=swangle`（沙盒没有 GPU，angle 建不了 WebGL）
 - [x] 重出 curve8 / layout8（缩略图换 F8w v10，⚠ 注释改成已解决）
   - ✅ curve8：F8w 缩略图换 v10，入水注释改「和概念图一致」；layout8：三条 ⚠ 改成绿色 ✓，泥面标「= previz v5 潭心」、立叶标「previz v5 已立起来」；两张图同步到 harness-rag-opening/concept/ch2/out/
-- [ ] 目标 3 + 5：docs/ch2_design.md、Notion 设计页 ← 进行中
+- [x] 目标 3 + 5：docs/ch2_design.md（Notion 设计页见下条）
+  - ✅ §4 40–58 s 按节拍表细分（转身 → 牵丝），51.5–52.5 改成「由远及近、从正对转到斜看…」；§8 加「40–58 s 镜头曲线与机位布局」、F8w 补远景和入水点；§9 加 v5；§10 加第 17 轮（附旧 F8w v9）；§11 弹射节拍表勾掉，拆出 47.3 顶点关键帧；§12 加 m8 / curve8 / layout8 / dune10 / previz_export
+- [ ] Notion 设计页：这次会话所在的 Notion 工作区里打不开（按链接读取报「Page not found」，标题搜索也搜不到），等用户确认工作区或共享后再同步 §4 / §8 / §9 / §10 / §11 / §12
 - [ ] 最终提交推送
 
 ## 沙盒重置后怎么恢复
