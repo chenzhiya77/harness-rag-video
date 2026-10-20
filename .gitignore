@@ -8,6 +8,9 @@ node_modules
 /harness-rag-opening/out/
 /ch2_concept/out/*
 !/ch2_concept/out/ch2_*
+# 40–58 s 曲线 / 布局图：入库的是 harness-rag-opening/concept/ch2/out/ 里的 SVG 版，PNG 只留本地
+/ch2_concept/out/ch2_F8_curve.png
+/ch2_concept/out/ch2_F8_layout.png
 !/ch2_concept/out/old/
 /ch2_concept/out9/*
 !/ch2_concept/out9/ch2_*

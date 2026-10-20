@@ -1,7 +1,7 @@
 /**
  * Ch2 previz v7 · 40–58 s: F7 → 转身 → 压弯回弹 → 顶点（一弧掠月）→ 俯冲 → 入水（半水半天）→ 莲根殿堂 → 显影 → 读 → 牵丝.
  * Driven by the m8 rows that previz_export.py appends to scene.json (seg8 / keys8 / model8).  The custom shaders
- * work in display space with sketch8's palette (the composition strip in ch2_F8_layout.png), so stills can be
+ * work in display space with sketch8's palette (the composition strip in ch2_F8_layout.svg), so stills can be
  * checked against it.  26–40 s is untouched: reset() puts every shared object back before World draws t < 40.
  */
 import * as THREE from 'three';

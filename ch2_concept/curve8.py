@@ -35,19 +35,22 @@ for x, m in zip(tm, ms):
     if m != cur: spans.append((st, x, int(cur))); cur, st = m, x
 spans.append((st, tm[-1], int(cur)))
 iat = lambda x: int(round((x - 40.0) * 120))
-pr = np.gradient(PIT, t); sw = (t > 43.6) & (t < 47.3); i_pr = np.argmax(np.abs(pr * sw))
+pr = np.gradient(PIT, t); sw = (t > m8.TL) & (t < 47.3); i_pr = np.argmax(np.abs(pr * sw))   # v7: after the launch (the swing peaks about the same)
+_w = (t > m8.TP1) & (t < m8.tA); T_LEVEL = float(t[_w][np.argmax(PIT[_w] >= 0)])                 # pitch crosses level
+dg = lambda v: ('−%.0f' % -v) if v < -0.5 else ('+%.0f' % v)
+Z_LEAF = float(bird_pos(np.array([m8.TP0]))[0][2]); Z_APEX = float(bird_pos(np.array([m8.tA]))[0][2])
 
 # ------------------------------------------------------------------ figure
 fig = plt.figure(figsize=(16, 15), dpi=120, facecolor=BG)
 fig.text(0.045, 0.978, 'F7 → F8b · 40–58 s 镜头曲线（弹射 · 入水 · 入殿）', fontproperties=fb, fontsize=21, color=TXT, va='top')
-fig.text(0.045, 0.953, '正俯视慢推 → 绕「玄奘」摆下来、边降边抬头 → 顶点慢放（鸟压月）→ 收翅俯冲、拉广到 10 mm → 入水 → 沉入殿 → 贴茎下移 → 显影 → 读 → 牵丝',
+fig.text(0.045, 0.953, '正俯视慢推 → 绕「玄奘」摆下来、边降边抬头 → 镜头后撤到三点一线 → 顶点慢放（一弧掠月）→ 收半翅俯冲、镜头前推、拉广到 10 mm → 入水 → 沉入殿 → 贴茎下移 → 显影 → 读 → 牵丝',
          fontproperties=fr, fontsize=12, color=DIM, va='top')
 X0, XW, XL, XR = 0.07, 0.86, 39.8, 58.2
 def mkax(y, h):
     ax = fig.add_axes([X0, y, XW, h], facecolor=PANEL)
     for s_ in ax.spines.values(): s_.set_color(GRID)
     ax.tick_params(colors=DIM, labelsize=10.5); ax.set_xlim(XL, XR); return ax
-PCOL = {'蔓延（续）': GREEN, '转身': LAV, '压弯\n回弹': AMBER, '上升': GOLD, '顶点慢放 0.2×': MOONC, '收翅': '#8A88B0', '俯冲': CYAN,
+PCOL = {'蔓延（续）': GREEN, '转身': LAV, '压弯\n回弹': AMBER, '上升': GOLD, '顶点慢放 0.2×': MOONC, '收翅': '#8A88B0', '收半翅': '#8A88B0', '俯冲': CYAN,
         '入水': '#58B7CC', '入殿': '#6FA8DC', '下移': '#6FA8DC', '显影': GOLD, '读': AMBER, '牵丝': GOLD}
 axph = mkax(0.745, 0.027); axln = mkax(0.714, 0.027); axmo = mkax(0.683, 0.027); axsl = mkax(0.652, 0.027)
 for ax in (axph, axln, axmo, axsl): ax.set_ylim(0, 1); ax.set_yticks([]); ax.set_xticks([])
@@ -97,16 +100,16 @@ P = lambda x: float(PIT[iat(x)]); H = lambda x: float(PHI[iat(x)])
 axp.axhline(0, color='#4A4A80', lw=0.9)
 axp.plot(t, PHI, color=LAV, lw=1.6, ls=(0, (5, 3)), label='朝向（偏左为负）', zorder=3)
 axp.plot(t, PIT, color=TXT, lw=2.6, solid_capstyle='round', label='俯仰', zorder=4)
-for x in (43.6, 44.6, m8.TP1, 46.3, m8.tA, m8.SM3, 52.5, 58.0):
+for x in (43.6, 44.6, m8.TP1, T_LEVEL, m8.tA, m8.SM3, 52.5, 58.0):
     axp.scatter([x], [P(x)], s=40, color=BG, edgecolor=TXT, lw=1.7, zorder=5)
 for x in (m8.TW, m8.TA8, m8.TB8): axp.scatter([x], [P(x)], s=60, color=AMBER, zorder=6)
 axp.scatter([40.0], [-90], s=60, color=GOLD, zorder=6)
 ann(axp, (41.6, -90), (40.4, -66), '正俯视慢推\n（接 F7）')
 ann(axp, (43.6, -90), (43.0, -45), '43.6 开始摆\n边降边抬头', ha='right')
-ann(axp, (t[i_pr], P(t[i_pr])), (46.4, -52), '≈%.0f°/s 跟出手（最快；第一章收翅甩 127°/s）' % abs(pr[i_pr]))
-ann(axp, (m8.TP1, P(m8.TP1)), (44.55, -15), '45.55 压弯 −31°', ha='right')
-ann(axp, (46.3, P(46.3)), (45.2, 17), '46.3 平视', ha='right')
-ann(axp, (m8.tA, P(m8.tA)), (46.9, 33), '顶点 +8°：鸟、月都在画面中心', ha='left')
+ann(axp, (t[i_pr], P(t[i_pr])), (46.4, -52), '≈%.0f°/s 跟出手（第一章收翅甩 127°/s）' % abs(pr[i_pr]))
+ann(axp, (m8.TP1, P(m8.TP1)), (44.55, -15), '45.55 压弯 %s°' % dg(P(m8.TP1)), ha='right')
+ann(axp, (T_LEVEL, P(T_LEVEL)), (45.2, 17), '%.1f 平视' % T_LEVEL, ha='right')
+ann(axp, (m8.tA, P(m8.tA)), (46.9, 33), '顶点 %s°：鸟、月都在画面中心' % dg(P(m8.tA)), ha='left')
 ann(axp, (m8.TW, P(m8.TW)), (49.1, -38), 'F8w −12°\n偏左 17°', c=AMBER, ha='center', fp=fmd)
 ann(axp, (m8.TA8, P(m8.TA8)), (50.65, 30), 'F8a +9° 抬头\n看斯涅尔窗', c=AMBER, ha='center', fp=fmd)
 ann(axp, (52.5, P(52.5)), (52.2, -45), '52.5 显影 −13°', ha='center')
@@ -128,11 +131,11 @@ air = t <= m8.TENT
 axh.plot(t, C[:, 2], color=TXT, lw=2.4, label='镜头')
 axh.plot(t[air], B[air, 2], color=GOLD, lw=1.9, ls=(0, (5, 3)), label='鸟')
 axh.plot(t[~air], B[~air, 2], color=FISH, lw=1.9, ls=(0, (5, 3)), label='鱼')
-for x, lab, txy, ha in ((40.0, '14.1 m', (40.15, 11.2), 'left'), (44.0, '11.7 m', (44.15, 13.4), 'left'), (m8.tA, '1.0 m', (47.0, -1.6), 'center'),
+for x, lab, txy, ha in ((40.0, '14.1 m', (40.15, 11.2), 'left'), (44.0, '%.1f m' % C[iat(44.0), 2], (44.15, 13.4), 'left'), (m8.tA, '1.0 m', (47.0, -1.6), 'center'),
                         (m8.TW, 'F8w 0.1 m', (48.6, -2.4), 'center'), (m8.TA8, 'F8a −3.2', (51.25, -1.4), 'left'), (m8.TB8, 'F8b 离泥 0.56 m', (54.35, -1.4), 'left')):
     y = float(C[iat(x), 2]); axh.scatter([x], [y], s=30, color=BG, edgecolor=TXT, lw=1.4, zorder=5)
     ann(axh, (x, y), txy, lab, c=AMBER if 'F8' in lab else TXT, ha=ha, fs=9.8)
-ann(axh, (m8.tA, 5.0), (47.85, 7.6), '鸟顶点 5.0 m（叶上 3.8 m）', c=GOLD, fs=9.8)
+ann(axh, (m8.tA, Z_APEX), (47.85, 7.6), '鸟顶点 %.1f m（叶上 %.1f m）' % (Z_APEX, Z_APEX - Z_LEAF), c=GOLD, fs=9.8)
 ann(axh, (m8.TENT, 0.0), (49.75, 3.6), '49.5 入水', c=GOLD, fs=9.8)
 axh.set_ylim(-5.6, 15.5); axh.set_yticks([-4, 0, 4, 8, 12]); axh.set_yticklabels(['−4', '0', '4', '8', '12 m'])
 axh.set_ylabel('离水高度', fontproperties=fmd, fontsize=12, color=TXT)
@@ -144,11 +147,13 @@ axv.plot(t, cv, color=TXT, lw=2.3, label='镜头')
 axv.plot(t[air & (t >= m8.TL)], bv[air & (t >= m8.TL)], color=GOLD, lw=1.8, ls=(0, (5, 3)), label='鸟')
 axv.plot(t[~air], bv[~air], color=FISH, lw=1.8, ls=(0, (5, 3)), label='鱼')
 im_ = int(np.argmax(cv)); ann(axv, (t[im_], cv[im_]), (42.4, 10.6), '摆下来最快 %.1f m/s' % cv[im_], ha='center')
-ann(axv, (46.0, bv[iat(46.0)]), (45.0, 11.6), '出手 9.5 m/s（仰 65°）', c=GOLD, ha='center')
-ann(axv, (47.1, bv[iat(47.1)]), (47.1, 6.4), '慢放：屏幕上 ≈0.8 m/s\n（故事里 ≈4 m/s）', c=GOLD, ha='center', fs=9.8)
-ib = int(np.argmax(bv * (t < m8.TENT))); ann(axv, (t[ib], bv[ib]), (50.0, 12.2), '入水 %.1f m/s，0.2 s 内被水刹到 ≈2 m/s' % bv[ib], c=GOLD, ha='left')
+ann(axv, (46.0, bv[iat(46.0)]), (44.6, 11.6), '出手 %.1f m/s（仰 %.0f°）' % (math.hypot(m8.VS0, m8.VY0), math.degrees(math.atan2(m8.VY0, m8.VS0))), c=GOLD, ha='center')
+ann(axv, (46.9, bv[iat(46.9)]), (45.05, 2.2), '慢放：屏幕上 ≈%.1f m/s\n（故事里 ≈%.0f m/s）' % (bv[iat(47.1)], bv[iat(47.1)] / float(np.atleast_1d(m8.slow(47.1))[0])), c=GOLD, ha='center', fs=9.8)
+ib = int(np.argmax(bv * (t < m8.TENT))); ann(axv, (t[ib], bv[ib]), (50.0, 12.2), '入水 %.1f m/s，0.2 s 内被水刹到 ≈%.1f m/s' % (bv[ib], bv[iat(m8.TENT + 0.2)]), c=GOLD, ha='left')
 ann(axv, (49.45, cv[iat(49.45)]), (50.2, 8.6), '镜头 49.3–49.5 刹在水面', ha='left', fs=9.8)
-ann(axv, (48.9, cv[iat(48.9)]), (48.4, 9.6), '镜头冲 ≈5 m\n最快 %.1f m/s' % cv[(t > 48.1) & (t < 49.5)].max(), ha='right', fs=9.8)
+_r = (t > m8.TP1) & (t < m8.tA); _f = (t > m8.tA) & (t < m8.TW); i_r = int(np.argmax(cv * _r)); i_f = int(np.argmax(cv * _f))
+ann(axv, (t[i_r], cv[i_r]), (47.18, 12.2), '镜头后撤 ≈%.1f m\n47.3 停住掉头' % np.linalg.norm(np.diff(C[_r], axis=0), axis=1).sum(), ha='right', fs=9.8)
+ann(axv, (t[i_f], cv[i_f]), (48.8, 12.2), '前推 ≈%.1f m\n最快 %.1f m/s' % (np.linalg.norm(np.diff(C[_f], axis=0), axis=1).sum(), cv[i_f]), ha='center', fs=9.8)
 ann(axv, (52.0, cv[iat(52.0)]), (52.6, 6.0), '贴茎下移 ≈2.4 m/s', ha='left', fs=9.8)
 axv.set_ylim(0, 14); axv.set_yticks([0, 4, 8, 12]); axv.set_yticklabels(['0', '4', '8', '12'])
 axv.set_ylabel('速度 m/s\n（屏幕）', fontproperties=fmd, fontsize=12, color=TXT, linespacing=1.1)
@@ -160,7 +165,7 @@ airs = ts <= m8.TENT
 axs.plot(ts[airs], sh[airs], color=GOLD, lw=2.0, label='鸟 / 画宽')
 axs.plot(ts[~airs], sh[~airs], color=FISH, lw=2.0, label='鱼 / 画宽')
 axs.plot(ts, fsh, color='#F2A65A', lw=2.4, label='断面 / 画高')
-ann(axs, (m8.tA, float(np.interp(m8.tA, ts, sh))), (46.4, 25), '顶点 7.5%（15.4 m 外）', c=GOLD, ha='center', fs=9.8)
+ann(axs, (m8.tA, float(np.interp(m8.tA, ts, sh))), (46.4, 25), '顶点 %.1f%%（%.1f m 外）' % (100 * subject_share(m8.tA)[0], subject_share(m8.tA)[1]), c=GOLD, ha='center', fs=9.8)
 ann(axs, (m8.TENT - 0.02, float(np.interp(m8.TENT - 0.02, ts, sh))), (47.6, 36), 'F8w 入水 ≈%.0f%%\n（和概念图一致）' % (100 * subject_share(m8.TENT)[0]), c=GOLD, ha='center', fs=9.8)
 ann(axs, (m8.TA8, float(np.interp(m8.TA8, ts, fsh))), (50.4, 30), 'F8a 断面 5%', c='#F2A65A', ha='center', fs=9.8)
 ann(axs, (m8.TB8, float(np.interp(m8.TB8, ts, fsh))), (55.2, 44), 'F8b 断面 39%（斜 38°）', c='#F2A65A', ha='left', fs=9.8)
@@ -173,7 +178,7 @@ for tx in leg.get_texts(): tx.set_color(TXT); tx.set_fontproperties(fr)
 # ---- thumbnails, evenly spaced; connectors drop onto the pitch curve
 fT = ImageFont.truetype(FM, 34); fS = ImageFont.truetype(FR, 26)
 def sk(x): return S.render(x, 960, 540, label='模型示意 · 待出', font=fT, small=fS)
-TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (sk(m8.tA), m8.tA, '0:47.3　顶点：鸟压月', TXT),
+TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (sk(m8.tA), m8.tA, '0:47.3　顶点：一弧掠月', TXT),
       (Image.open(CO + 'ch2_F8w_v10_clean.jpg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
       (sk(52.6), 52.6, '0:52.6　显影', TXT), (Image.open(CO + 'ch2_F8b_v9_clean.jpg'), m8.TB8, 'F8b · 0:54　读', AMBER)]
 YB, n = 0.80, len(TH); TW_ = 0.142; gapx = (0.985 - 0.045 - n * TW_) / (n - 1)
@@ -187,4 +192,6 @@ for k, (im, tt_, lab, c) in enumerate(TH):
     fig.add_artist(matplotlib.lines.Line2D([xf + TW_ / 2, xk], [YB, 0.775], color='#6A6AA0', lw=0.9, ls=(0, (3, 3))))
     fig.add_artist(matplotlib.lines.Line2D([xk, xk], [0.643, yk + 0.008], color='#6A6AA0', lw=0.9, ls=(0, (3, 3))))
 fig.savefig('out/ch2_F8_curve.png', facecolor=BG)
+import svgjpg   # 进仓库的是 SVG 包 JPEG 版（GitHub 连接推不了二进制）
+print('svg', svgjpg.write('out/ch2_F8_curve.png', CO + 'ch2_F8_curve.svg', note='ch2_F8_curve.png 转 JPEG，包成 SVG 是为了能走纯文本推送') // 1024, 'KB jpeg')
 print('saved', 'moon spans', [(round(a, 2), round(b, 2), m) for a, b, m in spans])
