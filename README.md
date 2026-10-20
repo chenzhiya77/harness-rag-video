@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」、第二章 previz。详见其中的 README |
-| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8w v10、F8a / F8b v9；带标注版 + `_clean` 干净版）；旧版在 `old/`，里面有说明 |
+| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8w v10、F8a / F8b v9；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.png`、`ch2_F8_layout.png`）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
@@ -29,6 +29,7 @@ python3 ../ch2_concept/previz_export.py                      # 重新导出 prev
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept
 python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /data/ch2_concept
+python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/ch2_F8_curve.png、out/ch2_F8_layout.png，再复制到 harness-rag-opening/concept/ch2/out/
 ```
 
 ### 第二章 F8 概念帧（F8w v10、F8a / F8b v9；2560×1440，每帧约 1–1.5 分钟）
