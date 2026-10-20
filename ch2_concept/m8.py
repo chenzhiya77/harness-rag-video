@@ -153,11 +153,11 @@ UW_A = uw2sl([0.45, 1.45, 0.9]); UW_B = uw2sl([-0.434, 0.555, 4.523])          #
 FACE = uw2sl([-0.25, 0.235, 5.6]); FACE_N = np.array([-0.966, -0.257, 0.0]); FACE_R = 0.206
 STEM_BASE = uw2sl([-1.12, 0.40, 7.48]); ROOT_END = uw2sl([-1.133, 0.235, 7.505])
 H40 = 14.05; V40 = 1.25; TAU40 = 2.0
-R_TL, R_46, A_CAM = 9.60, 10.40, 3.0     # v7 swing radii at the launch / 46.0, turn-around acceleration at the apex (m/s^2)
+R_TL, R_46, A_CAM = 9.60, 10.40, 3.0     # v7 swing radii at the launch / 46.0 (slope keys only), turn-around acceleration at the apex (m/s^2)
 SW = [(TS0, 90.0, None), (44.0, 86.0, 10.55), (44.5, 70.0, 10.20), (45.0, 46.0, 9.70), (TP1, 27.0, 9.40), (TL, 23.0, R_TL),
       (46.0, 15.0, R_46)]
 # (t, camera elevation seen from the leaf (deg), distance (m)) until the launch, in the vertical plane CD through the leaf and the
-# apex camera P_A (v7: 5 deg off -s); the 46.0 key only shapes the slope at TL
+# apex camera P_A (v7: 5 deg off -s); the camera leaves the swing at the press TP1, so the TL / 46.0 keys only shape the slope there
 CD = P_A[:2] / np.linalg.norm(P_A[:2])
 CK = [  # t, s, l, y from F8w on (the 49.05 key only shapes the slope at TW)
     (49.05, -9.00, -2.10, 0.48), (TW, C_W[0], C_W[1], C_W[2]),
@@ -184,14 +184,15 @@ def _quint(q, t):
 def _state(f, t, side):                         # position, velocity, acceleration of f at t from one side (-1 left, +1 right)
     h = 1e-4 * side; p = f(np.array([t, t + h, t + 2 * h]))
     return p[0], side * (-3 * p[0] + 4 * p[1] - p[2]) / (2 * abs(h)), (p[0] - 2 * p[1] + p[2]) / h ** 2
-# v7: TL -> tA the camera backs off ~8.2 m (v6 4.8 m) onto the moon ray through the apex, turns around there (at rest, C2) and
-# pushes ~9.7 m into F8w (v6 ~5.3 m): the alignment is the far end of one smooth out-and-back, instead of v6's hold-and-drift
+# v7: TP1 -> tA the camera backs off ~9.3 m (~8.5 m after the launch, v6 4.8 m) onto the moon ray through the apex, turns around there (at rest, C2) and
+# pushes ~9.7 m into F8w (v6 ~5.3 m): the alignment is the far end of one smooth out-and-back, instead of v6's hold-and-drift.
+# The quintic starts at the press (45.55), not the launch: the swing's pchip knot at TP1 is only C1 and kicked 2.8 g (v6 1.1 g)
 A_TURN = A_CAM * (C_W - P_A) / np.linalg.norm(C_W - P_A)
-_Q1 = (TL, *_state(_swing, TL, -1), tA, P_A, 0 * P_A, A_TURN)
+_Q1 = (TP1, *_state(_swing, TP1, -1), tA, P_A, 0 * P_A, A_TURN)
 _Q2 = (tA, P_A, 0 * P_A, A_TURN, TW, *_state(_ck, TW, 1))
 def cam_pos(t):
     t = np.atleast_1d(np.asarray(t, float)); out = _ck(t)
-    for m, f in (((t >= TS0) & (t < TL), _swing), ((t >= TL) & (t < tA), lambda x: _quint(_Q1, x)),
+    for m, f in (((t >= TS0) & (t < TP1), _swing), ((t >= TP1) & (t < tA), lambda x: _quint(_Q1, x)),
                  ((t >= tA) & (t < TW), lambda x: _quint(_Q2, x))):
         if m.any(): out[m] = f(t[m])
     pre = t < TS0
