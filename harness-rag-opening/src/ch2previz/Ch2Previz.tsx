@@ -67,7 +67,7 @@ const KEYS = [
   {t: 33.4, id: 'F6c', img: 'f6c.jpg', win: [33.2, 34.25]},
   {t: 36.0, id: '落叶', img: '', win: [0, 0]},
   {t: 40.0, id: 'F7', img: 'f7.jpg', win: [39.0, 41.0]},
-  {t: 47.3, id: '顶点', img: '', win: [0, 0]},
+  {t: 47.3, id: 'F8m', img: 'f8m.svg', win: [46.8, 47.8]},
   {t: 49.5, id: 'F8w', img: 'f8w.svg', win: [49.1, 50.0]},
   {t: 51.0, id: 'F8a', img: 'f8a.svg', win: [50.5, 51.9]},
   {t: 54.0, id: 'F8b', img: 'f8b.svg', win: [53.4, 55.2]},
