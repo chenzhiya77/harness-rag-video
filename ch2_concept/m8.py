@@ -13,7 +13,7 @@ SNELL = math.degrees(math.asin(1 / NEFF))                          # Snell-windo
 DEPTH = 4.6                        # hall depth (uw9 YS)
 LEAF_H = 1.05                      # 玄奘 standing leaf above water (uw9 stand h)
 BIRD_L, BIRD_SPAN, FISH_L = 1.5, 2.4, 0.78
-MOON_D = 4.7                       # stylised moon diameter (deg), measured on F8w
+MOON_D = 3.9                       # stylised moon diameter (deg) = the F8w / F8m sky disc (half intensity at 1.95 deg)
 SENSOR_H = 20.25                   # previz: 36 x 20.25 mm (28 mm <-> vfov 39.8 deg)
 mm2vf = lambda f: 2 * math.degrees(math.atan(SENSOR_H / 2 / f))
 vf2mm = lambda v: SENSOR_H / 2 / math.tan(math.radians(v / 2))
