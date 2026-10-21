@@ -26,7 +26,8 @@ npm run studio
 COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–58 s 3D 粗模预演）；没有 GPU 时加 GL=swangle，SCALE=0.5 出半尺寸，CONC=2 并行
 FRAMES=420,639 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 26) × 30；PROPS='{"hud":false}' 去掉 HUD，FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
-                                                             # public/ch2previz/f8w|f8a|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）
+                                                             # public/ch2previz/f8m|f8w|f8a|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）
+python3 ../ch2_concept/svgjpg.py thumb concept/ch2/out/ch2_F8m_clean.svg public/ch2previz/f8m.svg   # 重出缩略图（输入可以是 SVG / PNG / JPG，默认 640×360）
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept
