@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」、第二章 previz。详见其中的 README |
-| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8w v10、F8a / F8b v9；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`，SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
+| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8m、F8w v11、F8a / F8b v9；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
@@ -34,17 +34,18 @@ python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /
 python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG）
 ```
 
-### 第二章 F8 概念帧（F8w v10、F8a / F8b v9；2560×1440，每帧约 1–1.5 分钟）
+### 第二章 F8 概念帧（F8m、F8w v11、F8a / F8b v9；2560×1440，每帧约 1–1.5 分钟）
 
 ```bash
 cd ch2_concept
-python3 f9w_base.py 1.333 && python3 f9w.py 1.333 out9/F8w_v10     # F8w 0:49.5 半水半天，远景鸣沙山 + 篝火（base 先把光追缓存写到 /tmp）
+python3 f8m.py 1.333 out9/F8m                                         # F8m 0:47.3 顶点 · 一弧掠月（首次约 30 s，之后用 /tmp 缓存约 10 s；F8M_FRESH=1 重渲缓存）
+python3 f9w_base.py 1.333 && python3 f9w.py 1.333 out9/F8w_v11     # F8w 0:49.5 半水半天，远景鸣沙山 + 篝火，金色轨迹取 m8 的鸟路径（base 先把光追缓存写到 /tmp）
 python3 f9a.py 1.333 out9/F8a_v9                                     # F8a 0:51 入殿
 python3 f9b.py 1.3333 out9/F8b_v9 all 2.5 0.7 1.0 0.35               # F8b 0:54 读
 ```
 
-共用模块：`uw9.py` / `uw9r.py`（水下藕殿光追）、`ov9.py`（叠层）、`air9.py`（水面以上）、`dune10.py`（F8w 远景：鸣沙山沙脊 + 篝火，地形取自 previz）、`fish9.py`（字迹鱼）。
-每帧输出 `_clean.png` 和 `_labeled.png`；缩到 1920×1080 后与交付的 `ch2_F8w_v10*.jpg`、`ch2_F8a_v9*.jpg`、`ch2_F8b_v9*.jpg` 一致。
+共用模块：`uw9.py` / `uw9r.py`（水下藕殿光追）、`ov9.py`（叠层）、`air9.py`（水面以上）、`dune10.py`（F8w 远景：鸣沙山沙脊 + 篝火，地形取自 previz）、`fish9.py`（字迹鱼）、`m8.py`（40–58 s 运动模型：F8m 的机位、F8w 的轨迹）。
+每帧输出 `_clean.png` 和 `_labeled.png`；缩到 1920×1080 后与交付的 `ch2_F8a_v9*.jpg`、`ch2_F8b_v9*.jpg` 一致；F8m、F8w v11 缩到 1920×1080 后用 `svgjpg.write(图, 目标.svg, quality=86)` 包成 `ch2_F8m*.svg`、`ch2_F8w_v11*.svg`。
 远景单独调色：`PYTHONPATH=. python3 tools8/band10.py 1.0 v10 160 480 [k_amb=0.19 …]` → `/tmp/ex/band_v10.png`（只渲天空 + 远景带，约 15 s）。
 
 ## 未入库
