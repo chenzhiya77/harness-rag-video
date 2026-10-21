@@ -122,7 +122,7 @@ def wedge(t_, Lw, lab, off, ha='left', va='center', c=TXT, fs=10):
 wedge(40.0, 2.3, '40.0', (10, 2), ha='left')
 wedge(44.6, 2.0, '44.6', (-10, 2), ha='right')
 wedge(45.55, 2.0, '45.55 压弯', (-10, 2), ha='right')
-wedge(m8.tA, 2.4, '47.3 顶点', (0, -12), ha='center', va='top')
+wedge(m8.tA, 2.4, 'F8m 47.3', (0, -12), ha='center', va='top', c=AMBER)
 wedge(m8.TW, 1.7, 'F8w 49.5', (-30, 30), ha='right', va='bottom', c=AMBER)
 wedge(m8.TA8, 1.4, 'F8a 51', (-10, -10), ha='right', va='top', c=AMBER)
 wedge(52.5, 1.1, '52.5 显影', (-6, -22), ha='center', va='top')
@@ -172,7 +172,7 @@ ap.plot([F_[0] - fn[0], F_[0] + fn[0]], [F_[1] - fn[1], F_[1] + fn[1]], color=GO
 ap.text(F_[0] + 0.1, F_[1] + 0.42, '断面', fontproperties=fmd, fontsize=9.5, color=GOLD, ha='center', va='top', zorder=9)
 ap.plot(B[air, 0], B[air, 1], color=GOLD, lw=2.0, zorder=6); ap.plot(B[uw, 0], B[uw, 1], color='#5EC8E8', lw=1.6, ls=(0, (4, 2)), zorder=6)
 ap.plot(C[:, 0], C[:, 1], color=TXT, lw=2.0, zorder=6)
-for t_, lab, c_, Lw, off, ha in ((m8.tA, '47.3', TXT, 4.0, (0, 12), 'center'), (m8.TW, 'F8w', AMBER, 2.4, (-10, -8), 'right'),
+for t_, lab, c_, Lw, off, ha in ((m8.tA, 'F8m', AMBER, 4.0, (0, 12), 'center'), (m8.TW, 'F8w', AMBER, 2.4, (-10, -8), 'right'),
                                  (m8.TA8, 'F8a', AMBER, 2.2, (-8, 10), 'right'), (m8.TB8, 'F8b', AMBER, 2.0, (0, 12), 'center')):
     p, ph, pt, vf, _ = at(t_); hf = 2 * math.degrees(math.atan(16 / 9 * math.tan(math.radians(vf / 2))))
     a0, a1 = math.radians(ph - hf / 2), math.radians(ph + hf / 2)
@@ -196,7 +196,7 @@ ap.set_xlabel('s（m）', fontproperties=fmd, fontsize=11, color=DIM, labelpad=1
 ap.set_xticks(range(-16, 8, 2)); ap.set_yticks([-4, -2, 0, 2])
 
 # ================================================================== keyframe table
-KT = [(40.0, '蔓延（续）'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.2, '上升 · 平视'), (m8.tA, '顶点慢放 · 掠月'), (48.1, '收半翅 → 俯冲'),
+KT = [(40.0, '蔓延（续）'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.2, '上升 · 平视'), (m8.tA, 'F8m 顶点 · 掠月'), (48.1, '收半翅 → 俯冲'),
       (m8.TW, 'F8w 入水'), (m8.TCUT, '过水面'), (m8.TA8, 'F8a 入殿'), (52.5, '显影'), (m8.TB8, 'F8b 读'), (58.0, '牵丝 · 抬头')]
 cols = [0.548, 0.592, 0.66, 0.765, 0.83, 0.875]
 hdr = ['时间', '段落', '镜头位置 (s, l, y)', '朝向 / 俯仰', '焦段', '主体：距离 · 占画宽']
@@ -215,12 +215,13 @@ ny_ = ty - 0.025 - len(KT) * 0.0188 - 0.006
 notes = ['✓ F8w v10：远景改成鸣沙山沙脊 + 篝火（月亮刚升过脊线 ≈3°），和这个机位一致',
          '✓ F8w：入水点移到 3.4 m，鸟 ≈12% 画宽，和概念图一致',
          '✓ F8a → F8b 断面由远及近、从正对转到斜 38°（长宽比 0.93 → 0.79），设计稿已改',
+         '✓ F8m：鸟正压月心，月盘 3.9°（预演同）',
          '✓ v7 一弧掠月：起跳、顶点、俯冲在同一竖直面里；三点一线只约束机位（47.3 镜头离叶 %.1f m、离水 %.1f m）' % (math.hypot(*at(m8.tA)[0][:2]), at(m8.tA)[0][2])]
 for k_, n_ in enumerate(notes):
     fig.text(0.548, ny_ - k_ * 0.0185, n_, fontproperties=fr, fontsize=10.5, color=GREEN, va='top')
 
 # ================================================================== composition strip (model sketches)
-TS = [(40.0, '正俯视慢推'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.0, '出手 · 上升'), (46.6, '鸟进月盘 · 慢放'), (m8.tA, '顶点：一弧掠月'),
+TS = [(40.0, '正俯视慢推'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.0, '出手 · 上升'), (46.6, '鸟进月盘 · 慢放'), (m8.tA, '≈ F8m'),
       (48.1, '收半翅'), (48.9, '俯冲 · 拉广'), (m8.TW, '≈ F8w'), (50.4, '沉入殿'), (m8.TA8, '≈ F8a'), (52.6, '显影'), (m8.TB8, '≈ F8b'), (57.6, '牵丝 · 抬头')]
 MS = {0: None, 1: ('月倒影', (175, 196, 238)), 2: ('月亮在画内', (238, 243, 255)), 3: ('窗里的月亮', (175, 196, 238))}
 fT = ImageFont.truetype(FM, 38); fS = ImageFont.truetype(FR, 28); fB = ImageFont.truetype(FM, 28)

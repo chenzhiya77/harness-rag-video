@@ -100,9 +100,9 @@ P = lambda x: float(PIT[iat(x)]); H = lambda x: float(PHI[iat(x)])
 axp.axhline(0, color='#4A4A80', lw=0.9)
 axp.plot(t, PHI, color=LAV, lw=1.6, ls=(0, (5, 3)), label='朝向（偏左为负）', zorder=3)
 axp.plot(t, PIT, color=TXT, lw=2.6, solid_capstyle='round', label='俯仰', zorder=4)
-for x in (43.6, 44.6, m8.TP1, T_LEVEL, m8.tA, m8.SM3, 52.5, 58.0):
+for x in (43.6, 44.6, m8.TP1, T_LEVEL, m8.SM3, 52.5, 58.0):
     axp.scatter([x], [P(x)], s=40, color=BG, edgecolor=TXT, lw=1.7, zorder=5)
-for x in (m8.TW, m8.TA8, m8.TB8): axp.scatter([x], [P(x)], s=60, color=AMBER, zorder=6)
+for x in (m8.tA, m8.TW, m8.TA8, m8.TB8): axp.scatter([x], [P(x)], s=60, color=AMBER, zorder=6)
 axp.scatter([40.0], [-90], s=60, color=GOLD, zorder=6)
 ann(axp, (41.6, -90), (40.4, -66), '正俯视慢推\n（接 F7）')
 ann(axp, (43.6, -90), (43.0, -45), '43.6 开始摆\n边降边抬头', ha='right')
@@ -131,7 +131,7 @@ air = t <= m8.TENT
 axh.plot(t, C[:, 2], color=TXT, lw=2.4, label='镜头')
 axh.plot(t[air], B[air, 2], color=GOLD, lw=1.9, ls=(0, (5, 3)), label='鸟')
 axh.plot(t[~air], B[~air, 2], color=FISH, lw=1.9, ls=(0, (5, 3)), label='鱼')
-for x, lab, txy, ha in ((40.0, '14.1 m', (40.15, 11.2), 'left'), (44.0, '%.1f m' % C[iat(44.0), 2], (44.15, 13.4), 'left'), (m8.tA, '1.0 m', (47.0, -1.6), 'center'),
+for x, lab, txy, ha in ((40.0, '14.1 m', (40.15, 11.2), 'left'), (44.0, '%.1f m' % C[iat(44.0), 2], (44.15, 13.4), 'left'), (m8.tA, 'F8m 1.0 m', (47.0, -1.6), 'center'),
                         (m8.TW, 'F8w 0.1 m', (48.6, -2.4), 'center'), (m8.TA8, 'F8a −3.2', (51.25, -1.4), 'left'), (m8.TB8, 'F8b 离泥 0.56 m', (54.35, -1.4), 'left')):
     y = float(C[iat(x), 2]); axh.scatter([x], [y], s=30, color=BG, edgecolor=TXT, lw=1.4, zorder=5)
     ann(axh, (x, y), txy, lab, c=AMBER if 'F8' in lab else TXT, ha=ha, fs=9.8)
@@ -176,10 +176,11 @@ leg = axs.legend(loc='upper left', frameon=False, prop=fr, fontsize=10.5, ncol=3
 for tx in leg.get_texts(): tx.set_color(TXT); tx.set_fontproperties(fr)
 
 # ---- thumbnails, evenly spaced; connectors drop onto the pitch curve
+import svgjpg   # F8m / F8w v11 进仓库的是 SVG 包 JPEG 版，读回 PIL
 fT = ImageFont.truetype(FM, 34); fS = ImageFont.truetype(FR, 26)
 def sk(x): return S.render(x, 960, 540, label='模型示意 · 待出', font=fT, small=fS)
-TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (sk(m8.tA), m8.tA, '0:47.3　顶点：一弧掠月', TXT),
-      (Image.open(CO + 'ch2_F8w_v10_clean.jpg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
+TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (svgjpg.read(CO + 'ch2_F8m_clean.svg'), m8.tA, 'F8m · 0:47.3　顶点：一弧掠月', AMBER),
+      (svgjpg.read(CO + 'ch2_F8w_v11_clean.svg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
       (sk(52.6), 52.6, '0:52.6　显影', TXT), (Image.open(CO + 'ch2_F8b_v9_clean.jpg'), m8.TB8, 'F8b · 0:54　读', AMBER)]
 YB, n = 0.80, len(TH); TW_ = 0.142; gapx = (0.985 - 0.045 - n * TW_) / (n - 1)
 for k, (im, tt_, lab, c) in enumerate(TH):
