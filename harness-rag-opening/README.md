@@ -7,7 +7,8 @@
 |---|---|---|
 | `Opening` | 暮光知识原野（书脊山、灯塔、萤火） | `public/sfx.wav` |
 | `OpeningDesert` | 夜 · 大漠旷野（钩月银河、绵延沙丘、藏经洞崖壁、驼队、马灯） | `public/sfx_desert.wav` |
-| `Chapter1` | 第一章「入库流程」正文 · 粗分镜 v2（30fps · 64s，接在大漠版片头之后，见第 9 节） | `public/sfx_ch1.wav`（临时音效） |
+| `Chapter1` | 第一章「入库流程」正文 · 粗分镜 v2 + 崖顶篝火（30fps · 64s，接在大漠版片头之后；末帧就是第二章的首帧，见第 9 节） | `public/sfx_ch1.wav`（临时音效） |
+| `Ch2Previz` | 第二章「一问到底」26–58 s 的 3D 粗模预演（three.js，30fps，见 `../docs/ch2_design.md` §9） | — |
 
 ```bash
 npm i
@@ -18,6 +19,8 @@ npm run sfx                    # 改了节拍后重新生成 public/sfx.wav（�
 npm run sfx:desert             # 同上，生成大漠版 public/sfx_desert.wav
 npm run render:ch1             # 第一章粗分镜 → out/chapter1.mp4（2 核约 15 分钟）
 npm run sfx:ch1                # 第一章临时音效 public/sfx_ch1.wav
+COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919   # 片头 / 第一章静帧：参数是秒（RAW=1），f<帧号> 按帧
+FRAMES=420,639 node scripts/stills.mjs out/stills                     # 第二章预演 Ch2Previz：按帧号出静帧
 ```
 
 ---
@@ -107,8 +110,9 @@ src/
   fx/Curtain.tsx         拉幕：波动的布边、褶皱、金色幕边、投影
   fx/Finishing.tsx       光晕、暗角、颗粒、遮幅、淡入
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
-  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层
-scripts/                 render.mjs、stills.mjs（按 story 时间出静帧；COMP=OpeningDesert / Chapter1 切换合成）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
+  ch2previz/             第二章预演（three.js 场景 + HUD，数据在 public/ch2previz/）
+  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火
+scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
 ```
 
 ## 7. 渲染备注
@@ -164,7 +168,7 @@ COMP=OpeningDesert node scripts/stills.mjs out/stills 0.6 2.35 4.9 6.0
 python3 scripts/desert_sky.py                          # 重新生成星空底图（numpy + Pillow）
 ```
 
-## 9. 第一章 · 入库流程（`Chapter1`，粗分镜 v2）
+## 9. 第一章 · 入库流程（`Chapter1`，粗分镜 v2 + 崖顶篝火）
 
 片头最后镜头推进「文档」卡片，**第一帧和片头最后一帧完全一致**（`Portal` 直接渲染片头末帧再放大穿入），之后进入正文。角色不出镜，但它们留下了脚印。
 
@@ -180,7 +184,7 @@ python3 scripts/desert_sky.py                          # 重新生成星空底�
 | 21–31 | ④ 抽取 | 马灯（大模型）从左到右照过切片，人物 / 地点 / 作品浮出，连线回到原句；读到「玉门关」时远处的关城回应一下 | 一个切片 → 多个实体；每条线，都记着出处 |
 | 31–43 | ⑤ 归一 | 玄奘 = 唐僧 = 三藏法师 合并成金色实体，沙面上荡开一圈涟漪；其他实体在背景里合并；卡片和实体在沙上投影 | 不同切片里，同一个实体有不同的叫法 / 合并成一个实体，它连着所有提到它的切片 |
 | 43–58 | ⑥ Wiki | 关联切片围成一圈 → 马灯飞到页面逐句书写（每句一条光带连回切片）→ 相关实体、来源 → 脚注 ③ 追溯到原文；Wiki 页立在沙里（页脚沙堆） | 大模型读完这些切片，写成一页 Wiki / 每一句都有出处 |
-| 58–64 | 收尾 | 镜头拉远：沙粒从地面升起，变成天上的知识星图并连线 → 近景沙丘滚入、前景驼道上驼队走向九层楼 → 莫高窟崖壁从沙中升起，星落进窟窗 | 「把知识，安放到可以被找到的地方。」 |
+| 58–64 | 收尾 | 镜头拉远：沙粒从地面升起，变成天上的知识星图并连线 → 近景沙丘滚入、前景驼道上驼队走向九层楼 → 莫高窟崖壁从沙中升起，星落进窟窗 → ⑥ 烽燧的火最后一跳（62.4–63.05 s），飞上九层楼右上方的崖顶，点着一小堆篝火：入库完成，可以提问了。末帧就是第二章的首帧 | 「把知识，安放到可以被找到的地方。」 |
 
 **v2 的环境层（玉门关外 · 夜色大漠，克制为先）**
 
@@ -197,15 +201,17 @@ python3 scripts/desert_sky.py                          # 重新生成星空底�
 | 天空星图 | `Wiki.tsx`（`Constellation`，`CONST` / `CONST_TA`）+ `Finale.tsx`（`PageMotes`） | 36 页知识在天上排成星图，每颗星都是从沙里升起的一粒光 |
 | 近景沙丘 | `Land.tsx`（`NearDunes`） | 收尾拉远时前景滚入三层沙丘，给出纵深 |
 | 莫高窟 · 九层楼 | `Finale.tsx`（`Tower` / `WINDOWS` / `ASSIGN`） | 崖壁从沙中升起：栈道、九层楼、30 个窟窗，主页面落进九层楼的门 |
+| 崖顶篝火 + 最后一跳 | `Finale.tsx`（`CliffCamp` / `CAMP` / `LastRelay`），`model.ts`（`LAST_RELAY`），`Land.tsx`（`markFlameAt`） | 九层楼右上方崖沿的小凹处，侧面对坐的小剪影：用户在左、篝火居中、小黄鸭在右，马和马灯在身后，跟着崖一起升起。⑥ Wiki 烽燧的火 62.4 s 起飞，弧线越过 ④ ⑤，63.05 s 落到崖顶把篝火点着。第二章从这里推上崖顶提问，最后也退回这里（`../docs/ch2_design.md` §3、§6.5） |
 
 - 所有节拍都在 `src/chapter1/model.ts` 的 `B` 里（秒），改节奏只改这里；画面、HUD、音效都读同一份时间。
 - 粗分镜用 **30fps** 渲染（代码全部按秒计算，正式版把 `FPS_CH` 改成 60 即可）。
 - 右上角的数字（文档 120、切片 3,460、实体提及 9,812 → 合并后 2,145、Wiki 页 2,145）是**示意占位**。
-- 音效是临时的 scratch track（`scripts/events_ch1.ts → out/events_ch1.json → scripts/sfx_ch1.py`）：D 小调 pad → 收尾转 D 大调；每个被抽出的实体一个八音盒音（会被合并到一起的提及用同一个音高）；合并时金色钟声；书写时的细碎打字声；窟窗亮起的闪烁音。v2 追加：传火的呼啸 + 烽燧点燃的闷响与噼啪；阵风（声像从右吹到左）；驼铃；半埋文档碎开的噼啪与扬尘；玉门关回应的钟声；涟漪的低频涌动；沙粒升空的细响和落成星时的高音铃；丘脊升起的沙浪声；崖壁升起的低频轰鸣与流沙声。
+- 音效是临时的 scratch track（`scripts/events_ch1.ts → out/events_ch1.json → scripts/sfx_ch1.py`）：D 小调 pad → 收尾转 D 大调；每个被抽出的实体一个八音盒音（会被合并到一起的提及用同一个音高）；合并时金色钟声；书写时的细碎打字声；窟窗亮起的闪烁音。v2 追加：传火的呼啸 + 烽燧点燃的闷响与噼啪；阵风（声像从右吹到左）；驼铃；半埋文档碎开的噼啪与扬尘；玉门关回应的钟声；涟漪的低频涌动；沙粒升空的细响和落成星时的高音铃；丘脊升起的沙浪声；崖壁升起的低频轰鸣与流沙声。崖顶篝火：最后一跳的呼啸、小一号的点燃闷响、一直响到结尾的噼啪（单独的随机数和总线，62.4 s 之前和 v2 逐样本一致）。
 
 ```bash
 COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 1920 帧，2 核约 15 分钟
-COMP=Chapter1 RAW=1 SCALE=0.5 node scripts/stills.mjs out/ch1 3.5 22.5 36.5 55 60 63.5   # 按秒出静帧
+COMP=Chapter1 RAW=1 SCALE=0.5 node scripts/stills.mjs out/ch1 3.5 22.5 36.5 55 60 63.5 f1919   # 按秒出静帧；f1919 = 末帧
+COMP=Chapter1 CONC=2 RANGE=1710-1919 node scripts/render.mjs out/ch1_end.mp4   # 只渲 57–64 s（最后一跳和篝火）
 npm run sfx:ch1                                                     # 改了节拍后重新生成音效
 ```
 

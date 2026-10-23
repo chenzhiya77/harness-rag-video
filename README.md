@@ -6,7 +6,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」、第二章 previz。详见其中的 README |
+| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz。详见其中的 README |
 | `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8m、F8w v11、F8a / F8b v9；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
@@ -23,6 +23,9 @@ cd harness-rag-opening
 npm install
 npm --prefix vendor ci      # three.js 单独放在 vendor/
 npm run studio
+COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 第一章 v2（64 s，1920 帧）；RANGE=1710-1919 只渲 57–64 s
+COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919  # 第一章静帧：参数是秒，f<帧号> 按帧；f1919 = 末帧 = 第二章首帧
+npm run sfx:ch1 && npm run sfx:desert                              # 重新生成第一章 / 大漠片头音效（public/*.wav，需要 numpy）
 COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–58 s 3D 粗模预演）；没有 GPU 时加 GL=swangle，SCALE=0.5 出半尺寸，CONC=2 并行
 FRAMES=420,639 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 26) × 30；PROPS='{"hud":false}' 去掉 HUD，FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
