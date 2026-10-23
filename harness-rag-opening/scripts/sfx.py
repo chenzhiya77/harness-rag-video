@@ -432,6 +432,20 @@ if DESERT:
         tk = np.sin(2 * np.pi * f_ * tt(0.09)) * env(0.09, 0.0008, 0.028)
         add(tk, m['ta'], 0.011, scr_pan(m['tx']) * 0.85)
 
+    # ---- 烽燧: the beacon behind each card catches fire as the flow line reaches it (far away: soft whump + crackle)
+    for k, b_ in enumerate(ev.get('beacons', [])):
+        bp = b_['pan'] * 0.8
+        wd_ = 0.7
+        add(osc(sweep(88, 44, wd_), wd_) * env(wd_, 0.004, 0.22), b_['t'], 0.05, bp)
+        fd_ = 1.4
+        tf_ = tt(fd_)
+        add(band(xnoise(fd_), 220, 1600) * np.minimum(1, tf_ / 0.05) * np.exp(-tf_ / 0.4), b_['t'], 0.03, bp)
+        tcr = b_['t'] + 0.02
+        while tcr < b_['t'] + 0.9:
+            cd_ = 0.006 + 0.01 * rx.random()
+            add(band(xnoise(cd_ + 0.01), 1400, 7000) * env(cd_ + 0.01, 0.0002, cd_ * 0.4), tcr, 0.035 * (0.4 + 0.6 * rx.random()) * (1 - (tcr - b_['t']) / 0.9), bp)
+            tcr += rx.exponential(0.05)
+
 # --------------------------------------------------------------------- glue: small room reverb + master
 ir_d = 1.1
 irt = tt(ir_d)

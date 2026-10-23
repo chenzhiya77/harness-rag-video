@@ -1,7 +1,7 @@
 /**
  * Chapter 1 sample corpus — one example carried through every step:
- * 玄奘 is called 玄奘 / 唐僧 / 三藏法师 in different documents (merged into one entity),
- * while a *different* 三藏法师 (鸠摩罗什, 姚秦) must NOT be merged with him.
+ * 玄奘 is called 玄奘 / 唐僧 / 三藏法师 in different documents (all six formats mention him);
+ * normalisation merges every mention into one entity.
  */
 export type DocId = 'pdf' | 'web' | 'scan' | 'ppt' | 'xls' | 'doc';
 export type EType = 'P' | 'L' | 'W';
@@ -60,7 +60,7 @@ export const rowX = (i: number) => ROW_CARD.cx + (i - 3.5) * ROW_CARD.gap;
 /** every mention = one token; home = where it settles in the sky after extraction */
 export const TOKENS: {c: number; e: number; home: [number, number]}[] = [
   {c: 0, e: 0, home: [2770, 470]},
-  {c: 0, e: 1, home: [2880, 620]},
+  {c: 0, e: 1, home: [3000, 760]}, // 长安: kept clear of the far 玉门关 (left edge in S3)
   {c: 1, e: 0, home: [2990, 420]},
   {c: 1, e: 1, home: [3070, 560]},
   {c: 1, e: 2, home: [3140, 440]},
@@ -86,13 +86,12 @@ export const tokName = (k: number) => ROW[TOKENS[k].c].ents[TOKENS[k].e].name;
 export const tokType = (k: number) => ROW[TOKENS[k].c].ents[TOKENS[k].e].type;
 
 // ---------------------------------------------------------------- normalisation plan
-export type Entity = {name: string; type: EType; pos: [number, number]; members: number[]; aliases?: number[]; mode: 'hero' | 'kumarajiva' | 'bg'; bg?: number};
+export type Entity = {name: string; type: EType; pos: [number, number]; members: number[]; aliases?: number[]; mode: 'hero' | 'bg'; bg?: number};
 export const ENTITIES: Entity[] = [
-  {name: '玄奘', type: 'P', pos: [3300, 450], members: [0, 4, 9, 19], aliases: [3, 11, 5], mode: 'hero'},
-  {name: '鸠摩罗什', type: 'P', pos: [4160, 385], members: [14, 18], aliases: [17], mode: 'kumarajiva'},
+  {name: '玄奘', type: 'P', pos: [3300, 450], members: [0, 4, 9, 14, 18, 19], aliases: [3, 11, 5, 17], mode: 'hero'},
   {name: '长安', type: 'L', pos: [2860, 330], members: [1, 20], mode: 'bg', bg: 0},
   {name: '莫贺延碛', type: 'L', pos: [3590, 275], members: [6, 10], aliases: [7], mode: 'bg', bg: 1},
-  {name: '《金刚经》', type: 'W', pos: [4400, 585], members: [15, 16], mode: 'bg', bg: 2},
+  {name: '《心经》', type: 'W', pos: [4160, 480], members: [15, 16], mode: 'bg', bg: 2},
   {name: '《大唐西域记》', type: 'W', pos: [2850, 565], members: [21], mode: 'bg', bg: 3},
   {name: '玉门关', type: 'L', pos: [3075, 250], members: [8], mode: 'bg', bg: 4},
   {name: '高昌', type: 'L', pos: [3830, 560], members: [12], mode: 'bg', bg: 5},
@@ -100,44 +99,52 @@ export const ENTITIES: Entity[] = [
   {name: '麴文泰', type: 'P', pos: [3990, 685], members: [13], mode: 'bg', bg: 7},
 ];
 export const HERO_E = 0;
-export const KUMA_E = 1;
-/** the 三藏法师 token that belongs to 鸠摩罗什 (姚秦), not 玄奘 */
-export const WRONG_K = 17;
+/** the 玉门关 mention (PDF #02) — its emergence makes the far fort flash */
+export const YUMEN_K = 8;
 export const entityOf = (k: number) => ENTITIES.findIndex((e) => e.members.includes(k) || (e.aliases ?? []).includes(k));
 
 // ---------------------------------------------------------------- the wiki page for 玄奘
-/** chunks linked to 玄奘 (row index) → ring slot angle (deg) around the entity */
+/** chunks linked to 玄奘 (all 8, RING index = row index) → ring slot angle (deg) around the entity.
+ *  PDF #02 (row 3, footnote ③) sits low-right, nearest the page, so the provenance line stays short. */
 export const RING = [
-  {row: 0, ang: 330},
-  {row: 1, ang: 30},
-  {row: 2, ang: 90},
-  {row: 3, ang: 150},
-  {row: 4, ang: 210},
-  {row: 7, ang: 270},
+  {row: 0, ang: 292.5},
+  {row: 1, ang: 337.5},
+  {row: 2, ang: 22.5},
+  {row: 3, ang: 67.5},
+  {row: 4, ang: 112.5},
+  {row: 5, ang: 157.5},
+  {row: 6, ang: 202.5},
+  {row: 7, ang: 247.5},
 ];
-export type Run = {t?: string; fn?: number; src?: number};
-/** summary runs; src = RING index the sentence is distilled from; fn = footnote number */
+export type Run = {t?: string; fn?: number; src?: number[]};
+/** summary runs; src = RING indices the sentence is distilled from; fn = footnote number */
 export const WIKI_RUNS: Run[] = [
-  {t: '玄奘（602—664），唐代高僧，俗姓陈，名祎', src: 0},
+  {t: '玄奘（602—664），唐代高僧，俗姓陈，名祎', src: [0]},
   {fn: 1},
-  {t: '，即《西游记》中唐僧的原型', src: 1},
+  {t: '，即《西游记》中唐僧的原型', src: [1]},
   {fn: 2},
-  {t: '。贞观初年自长安西行求法', src: 0},
+  {t: '。贞观初年自长安西行求法', src: [0]},
   {fn: 1},
-  {t: '，出玉门关后独行穿越莫贺延碛，四夜五日滴水未进', src: 3},
+  {t: '，出玉门关后独行穿越莫贺延碛，四夜五日滴水未进', src: [3]},
   {fn: 3},
-  {t: '；莫贺延碛古称沙河，长八百余里', src: 2},
+  {t: '；莫贺延碛古称沙河，长八百余里', src: [2]},
   {fn: 4},
-  {t: '。途经高昌，与高昌王麴文泰结为兄弟', src: 4},
+  {t: '。途经高昌，与高昌王麴文泰结为兄弟', src: [4]},
   {fn: 5},
-  {t: '。贞观十九年回到长安，主持译经 75 部、1335 卷，并口述《大唐西域记》', src: 5},
+  {t: '。贞观十九年回到长安，主持译经 75 部、1335 卷，并口述《大唐西域记》', src: [7]},
   {fn: 6},
+  {t: '；通行本《心经》即出自他的译笔', src: [6, 5]},
+  {fn: 7},
+  {fn: 8},
   {t: '。'},
 ];
 /** footnote number → RING index */
-export const FOOTNOTE_SRC: Record<number, number> = {1: 0, 2: 1, 3: 3, 4: 2, 5: 4, 6: 5};
-export const WIKI_RELATED = ['长安', '玉门关', '莫贺延碛', '高昌', '麴文泰', '《大唐西域记》', '《西游记》'];
+export const FOOTNOTE_SRC: Record<number, number> = {1: 0, 2: 1, 3: 3, 4: 2, 5: 4, 6: 7, 7: 6, 8: 5};
+/** the provenance demo: footnote ③ → PDF #02 › 一、出玉门关 */
+export const PROV_FN = 3;
+export const PROV_RUN = 6;
+export const WIKI_RELATED = ['长安', '玉门关', '莫贺延碛', '高昌', '麴文泰', '《大唐西域记》', '《西游记》', '《心经》'];
 export const WIKI_PAGE = {x: 3420, y: 110, w: 640, h: 770};
 
 /** other entity pages for the closing constellation */
-export const MORE_PAGES = ['长安', '玉门关', '莫贺延碛', '高昌', '麴文泰', '《大唐西域记》', '《西游记》', '鸠摩罗什', '《金刚经》', '敦煌', '那烂陀寺', '戒贤', '凉州', '瓜州', '辩机', '唐太宗', '义净', '龟兹', '于阗', '莫高窟', '阳关', '天竺', '《心经》', '大雁塔', '慈恩寺', '法显', '丝绸之路', '河西走廊', '伊吾', '疏勒', '碎叶', '楼兰', '般若', '译场', '贞观', '佛经'];
+export const MORE_PAGES = ['长安', '玉门关', '莫贺延碛', '高昌', '麴文泰', '《大唐西域记》', '《西游记》', '《心经》', '敦煌', '那烂陀寺', '戒贤', '凉州', '瓜州', '辩机', '唐太宗', '义净', '龟兹', '于阗', '莫高窟', '阳关', '天竺', '五烽', '大雁塔', '慈恩寺', '法显', '丝绸之路', '河西走廊', '伊吾', '疏勒', '碎叶', '楼兰', '般若', '译场', '贞观', '佛经', '实叉难陀'];

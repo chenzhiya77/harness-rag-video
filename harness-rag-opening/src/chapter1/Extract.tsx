@@ -5,8 +5,8 @@
 import React from 'react';
 import {mixColor} from '../lib/math';
 import {C, MONO, SANS, eio, f1, seg, starPath, tw, win} from './kit';
-import {ENTITIES, EType, HERO_E, KUMA_E, ROW, ROW_CARD, TOKENS, WRONG_K, docById, tokName, tokType} from './data';
-import {B, ROW_TXT, entityOf, entityPos, entityTimes, focusDim, lampLit, lampState, mergeWindow, rowState, spanLocal, spanWorld, tokEmerge, tokState} from './model';
+import {ENTITIES, EType, HERO_E, ROW, ROW_CARD, TOKENS, docById, tokName, tokType} from './data';
+import {B, PROV_END, ROW_TXT, entityOf, entityPos, entityTimes, focusDim, lampLit, lampState, mergeWindow, rowState, spanLocal, spanWorld, tokEmerge, tokState} from './model';
 
 const TC = (ty: EType) => C[ty];
 export const tokIndex = (c: number, e: number) => TOKENS.findIndex((k) => k.c === c && k.e === e);
@@ -73,7 +73,7 @@ export const RowCards: React.FC<{t: number}> = ({t}) => {
         const o = st.o * st.dim;
         if (o <= 0.004) return null;
         const lit = t < B.ringA ? win(t, lampLit(i) - 0.35, lampLit(i) + 0.9, 0.25, 0.5) : 0;
-        const prov = i === 3 ? seg(t, B.provA + 0.2, B.provA + 0.7) * (1 - seg(t, 60.4, 61)) : 0;
+        const prov = i === 3 ? seg(t, B.provA + 0.2, B.provA + 0.7) * (1 - seg(t, PROV_END, B.s5End)) : 0;
         return (
           <g key={i} transform={`translate(${f1(st.x)} ${f1(st.y)}) scale(${st.s.toFixed(4)})`} opacity={o.toFixed(3)}>
             <RowCardBG glow={lit} gold={prov} />
@@ -140,7 +140,7 @@ export const Threads: React.FC<{t: number}> = ({t}) => {
         if (t < tokEmerge(k)) return null;
         const st = tokState(k, t);
         const ei = entityOf(k);
-        const heroGrp = ei === HERO_E && k !== WRONG_K;
+        const heroGrp = ei === HERO_E;
         let o = st.o * focusDim(k, t) * 0.55;
         if (!heroGrp) o *= 1 - seg(t, B.ringA, B.ringA + 0.8);
         else o *= 1 + 0.5 * straight;
@@ -173,7 +173,7 @@ const CtxTag: React.FC<{x: number; y: number; text: string; col: string; o: numb
 };
 
 export const SimLines: React.FC<{t: number}> = ({t}) => {
-  if (t < B.hiA || t > B.rejB + 1) return null;
+  if (t < B.hiA || t > B.aliasB + 1) return null;
   const lead = tokState(ENTITIES[HERO_E].members[0], t);
   const els: React.ReactNode[] = [];
   HERO_GROUP.forEach((k, idx) => {
@@ -194,41 +194,16 @@ export const SimLines: React.FC<{t: number}> = ({t}) => {
       </g>,
     );
   });
-  // the impostor: a different 三藏法师 (姚秦 · 鸠摩罗什)
-  const wr = tokState(WRONG_K, t);
+  // context decides an alias: 三藏法师 here is the 唐 monk (not some other 三藏)
   const hp = entityPos(HERO_E, t);
-  const oL = seg(t, B.rejA, B.rejA + 0.3) * (1 - seg(t, B.rejHit + 0.25, B.rejHit + 0.55));
-  const red = seg(t, B.rejHit - 0.05, B.rejHit + 0.1);
-  if (oL > 0.004) {
-    const col = mixColor(C.lav, C.no, red);
-    els.push(<line key="wr" x1={f1(hp.x)} y1={f1(hp.y)} x2={f1(wr.x)} y2={f1(wr.y)} stroke={col} strokeWidth={1.8} strokeDasharray="7 6" opacity={oL.toFixed(3)} />);
-    if (red < 1) {
-      const mx = (wr.x + hp.x) / 2;
-      const my = (wr.y + hp.y) / 2;
-      els.push(
-        <g key="wq" opacity={(oL * (1 - red)).toFixed(3)}>
-          <circle cx={f1(mx)} cy={f1(my)} r={12} fill="#1D1752" stroke={C.lav} strokeWidth={1.3} />
-          <text x={f1(mx)} y={f1(my + 5)} fontSize={15} fontWeight={700} fill={C.lav} textAnchor="middle" fontFamily={MONO}>?</text>
-        </g>,
-      );
-    }
-  }
-  const oNe = seg(t, B.rejHit - 0.05, B.rejHit + 0.15) * (1 - seg(t, B.rejB + 0.1, B.rejB + 0.5));
-  if (oNe > 0.004) {
-    const pop = 1 + 0.35 * (1 - eio(seg(t, B.rejHit - 0.05, B.rejHit + 0.3)));
-    els.push(
-      <g key="ne" transform={`translate(3405 452) scale(${pop.toFixed(3)})`} opacity={oNe.toFixed(3)}>
-        <circle r={21} fill="#2A0F2A" stroke={C.no} strokeWidth={2} />
-        <text y={9} fontSize={28} fontWeight={700} fill={C.no} textAnchor="middle" fontFamily={SANS}>≠</text>
-      </g>,
-    );
-  }
-  // context tags
-  const heroCtx = seg(t, B.aliasA - 0.9, B.aliasA - 0.5) * (1 - seg(t, B.rejB + 0.3, B.rejB + 0.7));
+  const heroCtx = seg(t, B.aliasA - 0.9, B.aliasA - 0.5) * (1 - seg(t, B.aliasB - 0.1, B.aliasB + 0.3));
   els.push(<CtxTag key="ch" x={hp.x} y={hp.y - 60} text="上下文：唐 · 西行求法" col={C.goldL} o={heroCtx} />);
-  const k5 = tokState(5, t);
-  els.push(<CtxTag key="c5" x={k5.x} y={k5.y - 36} text="上下文：唐" col={C.goldL} o={seg(t, B.aliasA - 0.9, B.aliasA - 0.5) * (1 - seg(t, B.aliasA + 0.6, B.aliasA + 1.0)) * k5.o} />);
-  els.push(<CtxTag key="cw" x={wr.x} y={wr.y - 36} text="上下文：姚秦 · 鸠摩罗什译" col={red > 0.5 ? C.no : C.lav} o={seg(t, B.rejA + 0.2, B.rejA + 0.6) * (1 - seg(t, B.rejB + 0.1, B.rejB + 0.5))} />);
+  ([5, 17] as const).forEach((kk, j) => {
+    const st = tokState(kk, t);
+    const [m0] = mergeWindow(kk);
+    const o = seg(t, B.aliasA - 0.9 + 0.15 * j, B.aliasA - 0.5 + 0.15 * j) * (1 - seg(t, m0 + 0.45, m0 + 0.8)) * st.o;
+    els.push(<CtxTag key={`c${kk}`} x={st.x} y={st.y - 36} text={kk === 5 ? '上下文：唐 · 莫贺延碛' : '上下文：唐 · 译《心经》'} col={C.goldL} o={o} />);
+  });
   return <g>{els}</g>;
 };
 
@@ -256,7 +231,7 @@ export const Flashes: React.FC<{t: number}> = ({t}) => {
 };
 
 // ---------------------------------------------------------------- tokens / entities
-const ALIAS_LABEL: Record<number, string> = {0: '别名：唐僧 · 三藏法师', 1: '别名：三藏法师', 3: '别名：沙河'};
+const ALIAS_LABEL: Record<number, string> = {0: '别名：唐僧 · 三藏法师', 2: '别名：沙河'};
 const mergedCount = (ei: number, t: number) => {
   const E = ENTITIES[ei];
   return [...E.members, ...(E.aliases ?? [])].filter((k) => (k === E.members[0] ? t >= tokEmerge(k) : t >= mergeWindow(k)[1])).length;
@@ -304,7 +279,7 @@ export const Tokens: React.FC<{t: number}> = ({t}) => {
         if (st.lead) {
           const et = entityTimes(ei);
           gold = seg(t, et.gold, et.gold + 0.35);
-          scale = 1 + (ei === HERO_E ? 0.25 : ei === KUMA_E ? 0.1 : 0) * eio(gold);
+          scale = 1 + (ei === HERO_E ? 0.25 : 0) * eio(gold);
           count = mergedCount(ei, t);
           aliasO = ALIAS_LABEL[ei] ? seg(t, et.alias, et.alias + 0.4) : 0;
         }

@@ -5,7 +5,7 @@ import React from 'react';
 import {AbsoluteFill} from 'remotion';
 import {lerp} from '../lib/math';
 import {C, MONO, SANS, SERIF, eio, f1, seg, starPath, tw, win} from './kit';
-import {B} from './model';
+import {B, STEP_AT} from './model';
 
 const NODES = ['文档', '解析', '切片', '抽取', '归一', 'Wiki'];
 const NX = (i: number) => 640 + 128 * i;
@@ -16,7 +16,7 @@ const ACTS = [
   {a: 5, b: 5, label: '③ 实体 → Wiki'},
 ];
 const SCENES = [
-  {at: 2.2, step: 1, en: 'STEP 02 · PARSE', zh: '解析', d: '认出标题、段落、表格、图片，还原文档结构'},
+  {at: STEP_AT[0], step: 1, en: 'STEP 02 · PARSE', zh: '解析', d: '认出标题、段落、表格、图片，还原文档结构'},
   {at: B.s1End, step: 2, en: 'STEP 03 · CHUNK', zh: '切片', d: '沿着结构的边界切开，每片带着标题路径'},
   {at: B.s2End, step: 3, en: 'STEP 04 · EXTRACT', zh: '抽取', d: '大模型逐片阅读，找出人物、地点、作品'},
   {at: B.s3End, step: 4, en: 'STEP 05 · MERGE', zh: '归一', d: '同一个东西的不同叫法，合并成一个实体'},
@@ -28,19 +28,18 @@ export const SUBS: {a: number; b: number; text: string}[] = [
   {a: 18.8, b: 20.9, text: '结构的边界，就是切片的边界'},
   {a: 28.6, b: 30.9, text: '一个切片 → 多个实体；每条线，都记着出处'},
   {a: 31.4, b: 33.8, text: '不同切片里，同一个实体有不同的叫法'},
-  {a: 39.3, b: 41.0, text: '同名 ≠ 同一个：要看上下文再合并'},
-  {a: 43.9, b: 45.9, text: '合并成一个实体，它连着所有提到它的切片'},
-  {a: 46.4, b: 48.9, text: '把这个实体关联的所有切片拿出来'},
-  {a: 50.0, b: 55.8, text: '大模型读完这些切片，写成一页 Wiki'},
-  {a: 58.6, b: 60.9, text: '每一句都有出处，可以追溯到原文切片'},
+  {a: B.aliasB + 0.5, b: B.aliasB + 3.3, text: '合并成一个实体，它连着所有提到它的切片'},
+  {a: B.ringA + 0.4, b: B.ringA + 2.9, text: '把这个实体关联的所有切片拿出来'},
+  {a: B.typeA + 0.4, b: B.typeB - 0.2, text: '大模型读完这些切片，写成一页 Wiki'},
+  {a: B.provA + 0.1, b: B.s5End - 0.1, text: '每一句都有出处，可以追溯到原文切片'},
 ];
 /** placeholder corpus numbers (示意) */
 const METRICS: {a: number; b: number; label: string; from: number; to: number; ca: number; cb: number}[] = [
   {a: 2.4, b: B.s1End, label: '文档', from: 0, to: 120, ca: 2.6, cb: 12.0},
   {a: B.s1End, b: B.s2End, label: '切片', from: 0, to: 3460, ca: 15.2, cb: 20.0},
   {a: B.s2End, b: B.s3End, label: '实体提及', from: 0, to: 9812, ca: 21.6, cb: 29.0},
-  {a: B.s3End, b: B.s4End, label: '实体（合并后）', from: 9812, to: 2145, ca: 34.0, cb: 45.0},
-  {a: B.s4End, b: B.s5End + 0.4, label: 'Wiki 页', from: 0, to: 2145, ca: 49.5, cb: 60.0},
+  {a: B.s3End, b: B.s4End, label: '实体（合并后）', from: 9812, to: 2145, ca: B.sameA, cb: B.bgB + 0.5},
+  {a: B.s4End, b: B.s5End + 0.4, label: 'Wiki 页', from: 0, to: 2145, ca: B.typeA - 0.1, cb: B.s5End - 1},
 ];
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
 

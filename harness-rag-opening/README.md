@@ -7,7 +7,7 @@
 |---|---|---|
 | `Opening` | 暮光知识原野（书脊山、灯塔、萤火） | `public/sfx.wav` |
 | `OpeningDesert` | 夜 · 大漠旷野（钩月银河、绵延沙丘、藏经洞崖壁、驼队、马灯） | `public/sfx_desert.wav` |
-| `Chapter1` | 第一章「入库流程」正文 · 粗分镜（30fps · 66s，接在大漠版片头之后，见第 9 节） | `public/sfx_ch1.wav`（临时音效） |
+| `Chapter1` | 第一章「入库流程」正文 · 粗分镜 v2（30fps · 64s，接在大漠版片头之后，见第 9 节） | `public/sfx_ch1.wav`（临时音效） |
 
 ```bash
 npm i
@@ -16,7 +16,7 @@ npm run render                 # 输出 out/opening.mp4（2 核机器上 --concu
 npm run render:desert          # 输出 out/opening-desert.mp4（夜 · 大漠版）
 npm run sfx                    # 改了节拍后重新生成 public/sfx.wav（需要 python3 + numpy）
 npm run sfx:desert             # 同上，生成大漠版 public/sfx_desert.wav
-npm run render:ch1             # 第一章粗分镜 → out/chapter1.mp4（约 8–10 分钟）
+npm run render:ch1             # 第一章粗分镜 → out/chapter1.mp4（2 核约 15 分钟）
 npm run sfx:ch1                # 第一章临时音效 public/sfx_ch1.wav
 ```
 
@@ -107,7 +107,7 @@ src/
   fx/Curtain.tsx         拉幕：波动的布边、褶皱、金色幕边、投影
   fx/Finishing.tsx       光晕、暗角、颗粒、遮幅、淡入
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
-  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，Docs / Extract / Wiki / Finale / Hud 各场景
+  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层
 scripts/                 render.mjs、stills.mjs（按 story 时间出静帧；COMP=OpeningDesert / Chapter1 切换合成）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
 ```
 
@@ -153,6 +153,10 @@ scripts/                 render.mjs、stills.mjs（按 story 时间出静帧；C
 
 > 远处的沙暴前锋试做过，会抢戏，已去掉。
 
+### 8.2 v5：卡片后的烽燧
+
+第一章舞台（6 张步骤卡）的地平线上，每张卡片背后立一座烽燧（`IngestionStage.tsx` 的 `StageBeacons`，只在大漠版出现）。流程线画到哪张卡片，那座烽燧就点燃（`beaconIgniteT`，real ≈ 6.3–7.4s），火光、烟柱和第一章里的进度烽燧是同一套造型——片头点燃的火，正片里一站一站传下去。音效：每座烽燧点燃时一声远处的闷响 + 噼啪火声（`scripts/events.ts → beacons`）。
+
 ```bash
 npm run render:desert                                  # CLI 渲染
 COMP=OpeningDesert node scripts/render.mjs out/x.mp4   # 或用脚本渲染（与暮光版相同参数）
@@ -160,35 +164,49 @@ COMP=OpeningDesert node scripts/stills.mjs out/stills 0.6 2.35 4.9 6.0
 python3 scripts/desert_sky.py                          # 重新生成星空底图（numpy + Pillow）
 ```
 
-## 9. 第一章 · 入库流程（`Chapter1`，粗分镜 v0）
+## 9. 第一章 · 入库流程（`Chapter1`，粗分镜 v2）
 
-片头最后镜头推进「文档」卡片，**第一帧和片头最后一帧完全一致**（`Portal` 直接渲染片头末帧再放大穿入），之后进入正文。角色不出镜。
+片头最后镜头推进「文档」卡片，**第一帧和片头最后一帧完全一致**（`Portal` 直接渲染片头末帧再放大穿入），之后进入正文。角色不出镜，但它们留下了脚印。
 
-**概念「从沙到星」**：一份份原文像沙粒，经过 解析 → 切片 → 抽取 → 归一 → Wiki，最后变成夜空里彼此相连的星（知识页），安放进藏经洞的窟窗。
+**概念「从沙到星」**：一份份原文像沙粒，经过 解析 → 切片 → 抽取 → 归一 → Wiki，最后变成夜空里彼此相连的星（知识页），安放进莫高窟的窟窗。
 **空间语法**：左 → 右 = 流程推进；下 → 上 = 原文 → 知识；连线 = 出处。颜色：切片琥珀、实体青、合并后的实体金。
-
-**示例**：玄奘 / 唐僧 / 三藏法师（同一个人，三种叫法，分散在 PDF、网页、扫描件、PPT、表格、Word 里）；
-反例：鸠摩罗什的译经里也写着「三藏法师」——**同名 ≠ 同一个**，看上下文（姚秦 · 鸠摩罗什译 vs 唐 · 西行求法）后拒绝合并。
+**示例**：玄奘 / 唐僧 / 三藏法师（同一个人，三种叫法，分散在 PDF、网页、扫描件、PPT、表格、Word 里）。
 
 | 时间 (s) | 步骤 | 画面 | 字幕 |
 |---|---|---|---|
-| 0–2.2 | 衔接 | 穿入「文档」卡片图标 | — |
-| 2.2–13 | ② 解析 | 六种格式的文档扇开 → 主文档《玄奘西行.pdf》扫描 → 识别出标题 / 段落 / 表格 / 图片 → 爆开成结构树 | 不管原来长什么样，出来都是同一种结构 |
-| 13–21 | ③ 切片 | 沿结构边界下刀 → 每片带标题路径 → 镜头拉远，其他文档也碎成切片 → 排成一行 | 每个切片都记得自己在文档里的位置 / 结构的边界，就是切片的边界 |
-| 21–31 | ④ 抽取 | 马灯（大模型）从左到右照过切片，人物 / 地点 / 作品浮出，连线回到原句 | 一个切片 → 多个实体；每条线，都记着出处 |
-| 31–46 | ⑤ 归一 | 玄奘 = 唐僧 = 三藏法师 合并成金色实体；鸠摩罗什的「三藏法师」被 ≠ 拒绝；其他实体在背景里合并 | 不同切片里，同一个实体有不同的叫法 / 同名 ≠ 同一个 / 合并成一个实体… |
-| 46–61 | ⑥ Wiki | 关联切片围成一圈 → 马灯飞到页面逐句书写（每句一条光带连回切片）→ 相关实体、来源 → 脚注 ③ 追溯到原文 | 大模型读完这些切片，写成一页 Wiki / 每一句都有出处 |
-| 61–66 | 收尾 | 镜头拉远成知识星图 → 星落进藏经洞的窟窗 | 「把知识，安放到可以被找到的地方。」 |
+| 0–2.2 | 衔接 | 穿入「文档」卡片图标；火从玉门关传到第一座烽燧 | — |
+| 2.2–13 | ② 解析 | 六种格式的文档扇开 → 主文档《玄奘西行.pdf》扫描 → 识别出标题 / 段落 / 表格 / 图片 → 爆开成结构树；远处驼队走过 | 不管原来长什么样，出来都是同一种结构 |
+| 13–21 | ③ 切片 | 沿结构边界下刀 → 每片带标题路径 → 镜头拉远：沙里半埋着的其他文档也碎成切片（扬尘、残页沉回沙里）→ 排成一行；阵风卷起流沙 | 每个切片都记得自己在文档里的位置 / 结构的边界，就是切片的边界 |
+| 21–31 | ④ 抽取 | 马灯（大模型）从左到右照过切片，人物 / 地点 / 作品浮出，连线回到原句；读到「玉门关」时远处的关城回应一下 | 一个切片 → 多个实体；每条线，都记着出处 |
+| 31–43 | ⑤ 归一 | 玄奘 = 唐僧 = 三藏法师 合并成金色实体，沙面上荡开一圈涟漪；其他实体在背景里合并；卡片和实体在沙上投影 | 不同切片里，同一个实体有不同的叫法 / 合并成一个实体，它连着所有提到它的切片 |
+| 43–58 | ⑥ Wiki | 关联切片围成一圈 → 马灯飞到页面逐句书写（每句一条光带连回切片）→ 相关实体、来源 → 脚注 ③ 追溯到原文；Wiki 页立在沙里（页脚沙堆） | 大模型读完这些切片，写成一页 Wiki / 每一句都有出处 |
+| 58–64 | 收尾 | 镜头拉远：沙粒从地面升起，变成天上的知识星图并连线 → 近景沙丘滚入、前景驼道上驼队走向九层楼 → 莫高窟崖壁从沙中升起，星落进窟窗 | 「把知识，安放到可以被找到的地方。」 |
+
+**v2 的环境层（玉门关外 · 夜色大漠，克制为先）**
+
+| 元素 | 文件 | 作用 |
+|---|---|---|
+| 烽燧进度 + 传火 | `Land.tsx`（`Landmarks` / `Beacon` / `Pass` / `RelayFire`），`model.ts`（`STEP_AT` / `RELAY`） | 地平线上 玉门关 + 5 座烽燧 = 5 个步骤；每进入下一步，火从上一座烽燧飞到下一座并点燃 |
+| 驼队 | `Life.tsx`（`Caravan`，`CARAVAN_WIN`）；收尾的驼道驼队在 `Finale.tsx` | 1.9–7.6s、14.4–20.4s 远处丘脊上走过；收尾走向九层楼 |
+| 脚印 | `Life.tsx`（`Tracks`） | 片头的马和鸭子从这片沙地走过：马蹄印 + 鸭掌印伸向远方 |
+| 阵风 / 流沙 | `Life.tsx`（`gust` / `Streamers` / `GroundDrift`） | 换步骤时起风，丘顶流沙飘带、骆驼刺随风倒伏 |
+| 半埋的语料 | `model.ts`（`GDOCS`）+ `Life.tsx`（`GroundDocs` / `MainDust`） | 切片拉远时，沙里半埋的文档一直铺到地平线，依次碎成切片 |
+| 投影 / 沙堆 | `Land.tsx`（`DocShadows` / `CardShadows` / `CardMounds`），`Life.tsx`（`EntityShadows`） | 让卡片真正"站"在沙地上 |
+| 涟漪 | `Life.tsx`（`Ripple`，35.8s） | 第一次合并成功时沙面荡开一圈 |
+| Wiki 页脚 | `Wiki.tsx`（`PageFoot` / `PageMound`） | 页面插在沙里，下半屏不再空 |
+| 天空星图 | `Wiki.tsx`（`Constellation`，`CONST` / `CONST_TA`）+ `Finale.tsx`（`PageMotes`） | 36 页知识在天上排成星图，每颗星都是从沙里升起的一粒光 |
+| 近景沙丘 | `Land.tsx`（`NearDunes`） | 收尾拉远时前景滚入三层沙丘，给出纵深 |
+| 莫高窟 · 九层楼 | `Finale.tsx`（`Tower` / `WINDOWS` / `ASSIGN`） | 崖壁从沙中升起：栈道、九层楼、30 个窟窗，主页面落进九层楼的门 |
 
 - 所有节拍都在 `src/chapter1/model.ts` 的 `B` 里（秒），改节奏只改这里；画面、HUD、音效都读同一份时间。
 - 粗分镜用 **30fps** 渲染（代码全部按秒计算，正式版把 `FPS_CH` 改成 60 即可）。
 - 右上角的数字（文档 120、切片 3,460、实体提及 9,812 → 合并后 2,145、Wiki 页 2,145）是**示意占位**。
-- 音效是临时的 scratch track（`scripts/events_ch1.ts → out/events_ch1.json → scripts/sfx_ch1.py`）：D 小调 pad → 收尾转 D 大调；每个被抽出的实体一个八音盒音（会被合并到一起的提及用同一个音高）；合并时金色钟声，拒绝时低沉闷响；书写时的细碎打字声；窟窗亮起的闪烁音。
+- 音效是临时的 scratch track（`scripts/events_ch1.ts → out/events_ch1.json → scripts/sfx_ch1.py`）：D 小调 pad → 收尾转 D 大调；每个被抽出的实体一个八音盒音（会被合并到一起的提及用同一个音高）；合并时金色钟声；书写时的细碎打字声；窟窗亮起的闪烁音。v2 追加：传火的呼啸 + 烽燧点燃的闷响与噼啪；阵风（声像从右吹到左）；驼铃；半埋文档碎开的噼啪与扬尘；玉门关回应的钟声；涟漪的低频涌动；沙粒升空的细响和落成星时的高音铃；丘脊升起的沙浪声；崖壁升起的低频轰鸣与流沙声。
 
 ```bash
-COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 1980 帧，2 核约 8–10 分钟
-COMP=Chapter1 RAW=1 SCALE=0.5 node scripts/stills.mjs out/ch1 3.5 22.5 36.5 55   # 按秒出静帧
+COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 1920 帧，2 核约 15 分钟
+COMP=Chapter1 RAW=1 SCALE=0.5 node scripts/stills.mjs out/ch1 3.5 22.5 36.5 55 60 63.5   # 按秒出静帧
 npm run sfx:ch1                                                     # 改了节拍后重新生成音效
 ```
 
-单独关掉某层：`--props='{"skip":["hud","finale","finish","audio"]}'`。
+单独关掉某层：`--props='{"skip":["hud","land","finale","finish","audio"]}'`（`land` = 整个大漠环境层）。

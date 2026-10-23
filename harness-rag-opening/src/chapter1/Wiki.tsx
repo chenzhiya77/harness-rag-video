@@ -3,10 +3,11 @@
  * footnotes that lead back to the source chunk, then the page joins a constellation of pages.
  */
 import React from 'react';
-import {clamp, frac, lerp, rng} from '../lib/math';
+import {clamp, easeOutCubic, frac, lerp, rng} from '../lib/math';
 import {C, MONO, SANS, SERIF, eio, f1, seg, tw, win} from './kit';
-import {DocId, ENTITIES, EType, MORE_PAGES, RING, ROW, WIKI_PAGE, WIKI_RELATED, WIKI_RUNS, docById} from './data';
-import {B, RUN_TIMES, WIKI_CHARS, WIKI_TXT, lampState, rowState, typed} from './model';
+import {DocId, ENTITIES, EType, FOOTNOTE_SRC, MORE_PAGES, PROV_FN, PROV_RUN, RING, ROW, WIKI_PAGE, WIKI_RELATED, WIKI_RUNS, docById} from './data';
+import {B, PROV_END, RUN_TIMES, WIKI_CHARS, WIKI_TXT, cam, lampState, rowState, typed} from './model';
+import {groundCol, viewOf, w2s} from './ground';
 
 // ---------------------------------------------------------------- summary layout (CJK wrap + footnote superscripts)
 type Seg = {x: number; line: number; n0: number; chars: string[]; xs: number[]; run: number};
@@ -96,27 +97,29 @@ export const Ribbons: React.FC<{t: number}> = ({t}) => {
     const [a, b] = RUN_TIMES[ri];
     const o = win(t, a - 0.12, b + 0.25, 0.15, 0.25);
     if (o <= 0.004) return;
-    const st = rowState(RING[r.src].row, t);
-    const p0 = {x: st.x + 105 * st.s, y: st.y - 30 * st.s};
-    const p1 = {x: L.x, y: L.y};
-    const p2 = cur;
-    const c1 = {x: (p0.x + p1.x) / 2, y: Math.min(p0.y, p1.y) - 70};
-    const c2 = {x: (p1.x + p2.x) / 2, y: Math.min(p1.y, p2.y) - 50};
-    const d = `M ${f1(p0.x)} ${f1(p0.y)} Q ${f1(c1.x)} ${f1(c1.y)} ${f1(p1.x)} ${f1(p1.y)} Q ${f1(c2.x)} ${f1(c2.y)} ${f1(p2.x)} ${f1(p2.y)}`;
-    const hw = 105 * st.s + 6;
-    const hh = 112 * st.s + 6;
-    els.push(
-      <g key={ri} opacity={o.toFixed(3)}>
-        <rect x={f1(st.x - hw)} y={f1(st.y - hh)} width={f1(2 * hw)} height={f1(2 * hh)} rx={12} fill="none" stroke={C.gold} strokeWidth={2.5} />
-        <path d={d} fill="none" stroke={C.gold} strokeWidth={8} opacity={0.15} />
-        <path d={d} fill="none" stroke={C.goldL} strokeWidth={1.8} opacity={0.9} />
-        {[0, 1, 2].map((i) => {
-          const u = frac(t * 0.9 + i / 3);
-          const p = u < 0.5 ? q(p0, c1, p1, u * 2) : q(p1, c2, p2, (u - 0.5) * 2);
-          return <circle key={i} cx={f1(p.x)} cy={f1(p.y)} r={4} fill="#FFF2D0" />;
-        })}
-      </g>,
-    );
+    r.src.forEach((src, si) => {
+      const st = rowState(RING[src].row, t);
+      const p0 = {x: st.x + 105 * st.s, y: st.y - 30 * st.s};
+      const p1 = {x: L.x, y: L.y};
+      const p2 = cur;
+      const c1 = {x: (p0.x + p1.x) / 2, y: Math.min(p0.y, p1.y) - 70};
+      const c2 = {x: (p1.x + p2.x) / 2, y: Math.min(p1.y, p2.y) - 50};
+      const d = `M ${f1(p0.x)} ${f1(p0.y)} Q ${f1(c1.x)} ${f1(c1.y)} ${f1(p1.x)} ${f1(p1.y)} Q ${f1(c2.x)} ${f1(c2.y)} ${f1(p2.x)} ${f1(p2.y)}`;
+      const hw = 105 * st.s + 6;
+      const hh = 112 * st.s + 6;
+      els.push(
+        <g key={`${ri}-${si}`} opacity={o.toFixed(3)}>
+          <rect x={f1(st.x - hw)} y={f1(st.y - hh)} width={f1(2 * hw)} height={f1(2 * hh)} rx={12} fill="none" stroke={C.gold} strokeWidth={2.5} />
+          <path d={d} fill="none" stroke={C.gold} strokeWidth={8} opacity={0.15} />
+          <path d={d} fill="none" stroke={C.goldL} strokeWidth={1.8} opacity={0.9} />
+          {[0, 1, 2].map((i) => {
+            const u = frac(t * 0.9 + i / 3 + si * 0.17);
+            const p = u < 0.5 ? q(p0, c1, p1, u * 2) : q(p1, c2, p2, (u - 0.5) * 2);
+            return <circle key={i} cx={f1(p.x)} cy={f1(p.y)} r={4} fill="#FFF2D0" />;
+          })}
+        </g>,
+      );
+    });
   });
   return <g>{els}</g>;
 };
@@ -133,7 +136,7 @@ const DocChip: React.FC<{id: DocId; x: number; y: number}> = ({id, x, y}) => {
 };
 
 export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) => {
-  const a = seg(t, 48.6, 49.4);
+  const a = seg(t, B.lamp2A + 0.3, B.lamp2A + 1.1);
   if (a <= 0 || fade <= 0.004) return null;
   const P = WIKI_PAGE;
   const e = eio(a);
@@ -161,10 +164,12 @@ export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) =>
   const typing = t > B.typeA - 0.4 && t < B.typeB + 0.9;
   const blink = t < B.typeB ? 1 : frac(t * 2.2) < 0.6 ? 1 : 0;
   const cur = cursorWorld(t);
-  const prov = seg(t, B.provA, B.provA + 0.4) * (1 - seg(t, 60.4, 61));
+  const prov = seg(t, B.provA, B.provA + 0.4) * (1 - seg(t, PROV_END, B.s5End));
   return (
+    <g>
+    <PageFoot o={e * fade} land={e} />
     <g opacity={(e * fade).toFixed(3)} transform={`translate(0 ${f1((1 - e) * 30)})`}>
-      <rect x={P.x} y={P.y} width={P.w} height={P.h} rx={18} fill="#17123F" fillOpacity={0.97} stroke={C.gold} strokeOpacity={0.55} strokeWidth={1.5} />
+      <rect x={P.x} y={P.y} width={P.w} height={P.h} rx={18} fill="#17123F" stroke={C.gold} strokeOpacity={0.55} strokeWidth={1.5} />
       <rect x={P.x + 18} y={P.y} width={P.w - 36} height={5} rx={2.5} fill={C.gold} opacity={0.8} />
       <text x={X} y={P.y + 44} fontSize={14} letterSpacing="0.3em" fill={C.gold} fontFamily={MONO}>WIKI · 实体页</text>
       <text x={P.x + P.w - 40} y={P.y + 44} fontSize={13} fill={C.dim} textAnchor="end" fontFamily={SANS}>自动生成 · 每句可追溯</text>
@@ -180,7 +185,7 @@ export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) =>
       <text x={X} y={332} fontSize={16} fill={C.gold} fontFamily={SANS} opacity={metaO}>摘要</text>
       {/* provenance highlight of the sentence behind footnote 3 */}
       {prov > 0
-        ? L.segs.filter((s) => s.run === 6).map((s, i) => {
+        ? L.segs.filter((s) => s.run === PROV_RUN).map((s, i) => {
             const x0 = WIKI_TXT.x + s.x;
             const x1 = WIKI_TXT.x + s.xs[s.xs.length - 1] + tw(s.chars[s.chars.length - 1], WIKI_TXT.fs);
             const y = baseY(s.line);
@@ -202,7 +207,7 @@ export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) =>
         if (o <= 0) return null;
         const x = WIKI_TXT.x + f.x + 2;
         const y = baseY(f.line);
-        const hot = f.fn === 3 ? prov : 0;
+        const hot = f.fn === PROV_FN ? prov : 0;
         return (
           <g key={`f${i}`} opacity={o.toFixed(3)}>
             {hot > 0 ? <circle cx={f1(x + (f.w - 4) / 2)} cy={y - 15} r={f1(13 + 3 * Math.sin(t * 7))} fill="none" stroke={C.gold} strokeWidth={2} opacity={hot} /> : null}
@@ -223,12 +228,59 @@ export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) =>
       )}
       <g opacity={seg(t, B.srcA, B.srcA + 0.4).toFixed(3)}>
         <text x={X} y={srcY} fontSize={16} fill={C.gold} fontFamily={SANS}>来源</text>
-        <text x={X + 48} y={srcY} fontSize={17} fill={C.cream} fontFamily={SANS}>6 个切片 · 4 份文档</text>
-        {(['pdf', 'web', 'scan', 'doc'] as DocId[]).map((id, i) => (
-          <DocChip key={id} id={id} x={X + 240 + i * 52} y={srcY - 17} />
+        <text x={X + 48} y={srcY} fontSize={17} fill={C.cream} fontFamily={SANS}>{`${RING.length} 个切片 · ${new Set(RING.map((g) => ROW[g.row].doc)).size} 份文档`}</text>
+        {(['pdf', 'web', 'scan', 'doc', 'xls', 'ppt'] as DocId[]).map((id, i) => (
+          <DocChip key={id} id={id} x={X + 222 + i * 50} y={srcY - 17} />
         ))}
         <text x={X} y={P.y + P.h - 30} fontSize={13} fill={C.dim} fontFamily={SANS}>由入库流程自动生成，点任一脚注即可回到原文切片</text>
       </g>
+    </g>
+    <PageMound o={e * fade} />
+    </g>
+  );
+};
+
+/** the page stands on the sand like a stele: contact shadow + moon shadow behind, drifted sand in front */
+const FOOT_Y = WIKI_PAGE.y + WIKI_PAGE.h;
+const SAND = groundCol(1.37); // the ground that is seen at the page's foot in the S5 framing
+const PageFoot: React.FC<{o: number; land: number}> = ({o, land}) => {
+  if (o <= 0.004) return null;
+  const P = WIKI_PAGE;
+  const a = seg(land, 0.55, 1); // grows as the page settles
+  return (
+    <g opacity={(o * a).toFixed(3)}>
+      <defs>
+        <radialGradient id="c1PageShG">
+          <stop offset={0} stopColor="#03020C" stopOpacity={0.85} />
+          <stop offset={0.6} stopColor="#03020C" stopOpacity={0.4} />
+          <stop offset={1} stopColor="#03020C" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <path d={`M ${P.x} ${FOOT_Y} L ${P.x - 150} ${FOOT_Y - 30} L ${P.x + P.w - 170} ${FOOT_Y - 30} L ${P.x + P.w} ${FOOT_Y} Z`} fill="#05040F" opacity={0.42} />
+      <ellipse cx={P.x + P.w * 0.46} cy={FOOT_Y + 3} rx={P.w * 0.62} ry={18} fill="url(#c1PageShG)" opacity={0.9} />
+    </g>
+  );
+};
+const PageMound: React.FC<{o: number}> = ({o}) => {
+  if (o <= 0.004) return null;
+  const P = WIKI_PAGE;
+  const y = FOOT_Y;
+  const xa = P.x - 46;
+  const xb = P.x + P.w + 52;
+  const pk = P.x + P.w * 0.36;
+  const top = `M ${xa} ${y + 5} C ${xa + 40} ${y + 1} ${pk - 150} ${y - 13} ${pk} ${y - 14} C ${pk + 170} ${y - 15} ${P.x + P.w * 0.8} ${y - 6} ${xb} ${y + 5}`;
+  const lit = `M ${pk} ${y - 14} C ${pk + 170} ${y - 15} ${P.x + P.w * 0.8} ${y - 6} ${P.x + P.w + 20} ${y + 1}`;
+  return (
+    <g opacity={o.toFixed(3)}>
+      <defs>
+        <linearGradient id="c1PageMoundG" x1={0} y1={0} x2={0} y2={1}>
+          <stop offset={0} stopColor="#2A2566" />
+          <stop offset={0.6} stopColor={SAND} />
+          <stop offset={1} stopColor={SAND} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <path d={`${top} L ${xb} ${y + 22} L ${xa} ${y + 22} Z`} fill="url(#c1PageMoundG)" />
+      <path d={lit} stroke="#8E88E0" strokeWidth={1.3} fill="none" opacity={0.5} strokeLinecap="round" />
     </g>
   );
 };
@@ -236,16 +288,16 @@ export const WikiPage: React.FC<{t: number; fade?: number}> = ({t, fade = 1}) =>
 /** footnote ③ → its source chunk (PDF #02) */
 export const Provenance: React.FC<{t: number}> = ({t}) => {
   const u = seg(t, B.provA, B.provA + 0.7);
-  const o = 1 - seg(t, 60.4, 61);
+  const o = 1 - seg(t, PROV_END, B.s5End);
   if (u <= 0 || o <= 0) return null;
   const L = wikiLayout();
-  const f = L.feet.find((ft) => ft.fn === 3)!;
+  const f = L.feet.find((ft) => ft.fn === PROV_FN)!;
   const p0 = {x: WIKI_TXT.x + f.x + f.w / 2, y: baseY(f.line) + 2};
-  const st = rowState(RING[3].row, t);
+  const st = rowState(RING[FOOTNOTE_SRC[PROV_FN]].row, t);
   const p1 = {x: st.x + 105 * st.s + 4, y: st.y};
   const d = `M ${f1(p0.x)} ${f1(p0.y)} C ${f1(p0.x)} ${f1(p0.y + 300)} ${f1(p1.x + 360)} ${f1(p1.y + 170)} ${f1(p1.x)} ${f1(p1.y)}`;
   const lab = seg(t, B.provA + 0.6, B.provA + 1.0);
-  const text = `原文：${docById(ROW[3].doc).name} › 一、出玉门关`;
+  const text = `原文：${docById(ROW[RING[FOOTNOTE_SRC[PROV_FN]].row].doc).name} › 一、出玉门关`;
   const lw = tw(text, 15) + 26;
   return (
     <g opacity={o.toFixed(3)}>
@@ -262,22 +314,45 @@ export const Provenance: React.FC<{t: number}> = ({t}) => {
 };
 
 // ---------------------------------------------------------------- S6: constellation of entity pages
-const HERO_C = {x: WIKI_PAGE.x + WIKI_PAGE.w / 2, y: WIKI_PAGE.y + WIKI_PAGE.h / 2};
+/** the hero page's centre (it stands on the sand); the other pages hang in the night sky above the land */
+export const HERO_C = {x: WIKI_PAGE.x + WIKI_PAGE.w / 2, y: WIKI_PAGE.y + WIKI_PAGE.h / 2};
+export const CARD = {w: 520, h: 620};
+const W = 1920;
 export const CONST = (() => {
   const r = rng(2024);
   const out: {x: number; y: number; name: string; d: number}[] = [];
   let guard = 0;
-  while (out.length < MORE_PAGES.length && guard++ < 40000) {
-    const a = r() * Math.PI * 2;
-    const rad = 950 + Math.sqrt(r()) * 4300;
-    const x = HERO_C.x + Math.cos(a) * rad * 1.12;
-    const y = HERO_C.y + Math.sin(a) * rad * 0.62;
-    if (Math.abs(x - HERO_C.x) < 760 && Math.abs(y - HERO_C.y) < 700) continue;
-    if (out.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.25) < 860)) continue;
+  while (out.length < MORE_PAGES.length && guard++ < 200000) {
+    const x = HERO_C.x + (r() * 2 - 1) * 5100;
+    const y = lerp(-2150, 330, r());
+    if (Math.abs(x - HERO_C.x) < 820 && y > -440) continue; // keep clear of the hero page
+    if (out.some((o) => Math.abs(o.x - x) < CARD.w + 90 && Math.abs(o.y - y) < CARD.h + 80)) continue; // never overlap
+    if (out.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.1) < 800)) continue; // even spread
     out.push({x, y, name: MORE_PAGES[out.length], d: Math.hypot(x - HERO_C.x, (y - HERO_C.y) * 1.6)});
   }
   return out;
 })();
+/**
+ * when each page lights up: shortly after the pull-back brings it fully into frame (and above the horizon),
+ * so the sky fills from the centre outwards. A mote rises from the sand ~1 s earlier and becomes the page.
+ */
+export const CONST_TA: number[] = (() => {
+  const r = rng(4242);
+  return CONST.map((p) => {
+    let found = B.outB;
+    for (let t = B.outA; t <= B.outB; t += 0.02) {
+      const c = cam(t);
+      const a = w2s(c, p.x - CARD.w / 2, p.y - CARD.h / 2);
+      const b = w2s(c, p.x + CARD.w / 2, p.y + CARD.h / 2);
+      if (a.x > 24 && b.x < W - 24 && a.y > 24 && b.y < viewOf(c).hy - 10) {
+        found = t;
+        break;
+      }
+    }
+    return clamp(found + 0.15 + 0.35 * r(), B.outA + 0.6, B.outA + 2.2);
+  });
+})();
+export const MOTE_LEAD = 1.05;
 /** links: hero ↔ its related pages (first 7) + each page ↔ its 2 nearest */
 export const LINKS = (() => {
   const set = new Set<string>();
@@ -289,7 +364,7 @@ export const LINKS = (() => {
       out.push([a, b]);
     }
   };
-  for (let i = 0; i < 7 && i < CONST.length; i++) add(-1, i);
+  for (let i = 0; i < WIKI_RELATED.length && i < CONST.length; i++) add(-1, i);
   CONST.forEach((p, i) => {
     const near = CONST.map((q2, j) => ({j, d: j === i ? 1e12 : Math.hypot(q2.x - p.x, q2.y - p.y)})).sort((a, b) => a.d - b.d);
     add(i, near[0].j);
@@ -309,11 +384,7 @@ export const pageFlyFade = (i: number, t: number) => {
 
 export const Constellation: React.FC<{t: number}> = ({t}) => {
   if (t < B.outA + 0.1) return null;
-  const appear = (i: number) => {
-    const d = i < 0 ? 0 : CONST[i].d;
-    const ta = B.outA + 0.25 + 1.6 * (d / 6000);
-    return seg(t, ta, ta + 0.5);
-  };
+  const taOf = (i: number) => (i < 0 ? B.outA : CONST_TA[i]);
   const glow = seg(t, B.outA, B.outA + 1.2) * pageFlyFade(-1, t);
   return (
     <g>
@@ -321,17 +392,21 @@ export const Constellation: React.FC<{t: number}> = ({t}) => {
       {LINKS.map(([a, b], i) => {
         const pa = posOf(a);
         const pb = posOf(b);
-        const u = eio(seg(t, B.outA + 0.6 + 1.4 * (Math.max(a < 0 ? 0 : CONST[a].d, CONST[b].d) / 6000), B.outA + 1.3 + 1.4 * (Math.max(a < 0 ? 0 : CONST[a].d, CONST[b].d) / 6000)));
+        const t0 = Math.max(taOf(a), taOf(b)) + 0.15;
+        const u = eio(seg(t, t0, t0 + 0.6));
         const o = u * Math.min(pageFlyFade(a, t), pageFlyFade(b, t));
         if (o <= 0.004) return null;
         return <line key={i} x1={f1(pa.x)} y1={f1(pa.y)} x2={f1(lerp(pa.x, pb.x, u))} y2={f1(lerp(pa.y, pb.y, u))} stroke={C.gold} strokeWidth={7} opacity={(0.45 * o).toFixed(3)} />;
       })}
       {CONST.map((p, i) => {
-        const o = appear(i) * pageFlyFade(i, t);
+        const a = seg(t, CONST_TA[i], CONST_TA[i] + 0.45);
+        const o = a * pageFlyFade(i, t);
         if (o <= 0.004) return null;
         const fs = Math.min(100, 430 / [...p.name].length);
+        const sc = lerp(0.82, 1, easeOutCubic(a));
         return (
-          <g key={i} transform={`translate(${f1(p.x)} ${f1(p.y)})`} opacity={o.toFixed(3)}>
+          <g key={i} transform={`translate(${f1(p.x)} ${f1(p.y)}) scale(${sc.toFixed(4)})`} opacity={o.toFixed(3)}>
+            {a < 1 ? <circle cx={0} cy={0} r={560} fill="url(#c1GoldGlow)" opacity={(1.6 * Math.sin(Math.PI * a)).toFixed(3)} /> : null}
             <rect x={-260} y={-310} width={520} height={620} rx={26} fill="#17123F" stroke={C.gold} strokeOpacity={0.5} strokeWidth={6} />
             <rect x={-240} y={-310} width={480} height={14} rx={7} fill={C.gold} opacity={0.75} />
             <text x={-210} y={-160} fontSize={f1(fs)} fontWeight={700} fill={C.cream} fontFamily={SERIF}>{p.name}</text>

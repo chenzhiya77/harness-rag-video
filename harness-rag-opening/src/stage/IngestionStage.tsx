@@ -3,6 +3,7 @@ import {AbsoluteFill} from 'remotion';
 import {clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp, rng, smoothstep} from '../lib/math';
 import {curtainPassTime, H, W} from '../lib/timeline';
 import {useStory} from '../lib/story';
+import {isDesert} from '../lib/theme';
 import {IconChunk, IconDocs, IconExtract, IconMerge, IconParse, IconWiki} from './Icons';
 
 /**
@@ -211,6 +212,82 @@ const Card: React.FC<{i: number; T: number}> = ({i, T}) => {
   );
 };
 
+/**
+ * 夜 · 大漠 only — a 烽燧 on the horizon behind every card (the same towers that mark progress in chapter one).
+ * Each one catches fire when the flow line reaches its card: 玉门关外, the relay of beacons lights up station by station.
+ */
+const BEACON = {bw: 250, tw: 160, h: 470, s: 0.081};
+const invEaseInOutCubic = (f: number) => (f < 0.5 ? Math.cbrt(f / 4) : 1 - Math.cbrt(2 * (1 - f)) / 2);
+export const beaconIgniteT = (i: number, lineStart: number, lineEnd: number) => {
+  const f = (STEPS[i].x - STEPS[0].x) / (STEPS[LAST].x - STEPS[0].x);
+  return lineStart + (lineEnd - lineStart) * invEaseInOutCubic(clamp(f));
+};
+const StageBeacon: React.FC<{i: number; T: number; at: number}> = ({i, T, at}) => {
+  const {bw, tw, h, s} = BEACON;
+  const lit = clamp((T - at) / 0.35);
+  const flare = T >= at ? Math.exp(-(T - at) * 1.9) * clamp((T - at) / 0.1) : 0;
+  const grow = easeOutCubic(clamp((T - at) / 4));
+  const f = 0.88 + 0.12 * Math.sin(T * 11.3 + i * 2.1) * Math.sin(T * 6.7 + i);
+  const top = -h;
+  const Hs = 3000 * grow;
+  let smoke = '';
+  if (lit > 0.01 && Hs > 50) {
+    const L: string[] = [];
+    const R: string[] = [];
+    for (let q = 0; q <= 12; q++) {
+      const u = q / 12;
+      const cx = -1500 * Math.pow(u, 1.7) + 160 * Math.sin(u * 6 + T * 0.7 + i) * u;
+      const wv = 110 + 1100 * Math.pow(u, 1.15);
+      const y = top - 60 - Hs * u;
+      L.push(`${cx - wv / 2} ${y}`.replace(/(\.\d)\d+/g, '$1'));
+      R.push(`${cx + wv / 2} ${y}`.replace(/(\.\d)\d+/g, '$1'));
+    }
+    smoke = `M ${L.join(' L ')} L ${R.reverse().join(' L ')} Z`;
+  }
+  return (
+    <g transform={`translate(${STEPS[i].x} 560) scale(${s})`}>
+      <ellipse cx={0} cy={6} rx={520} ry={34} fill="#0C0A26" opacity={0.8} />
+      <path d={`M ${-bw / 2} 8 L ${-tw / 2} ${top} L ${tw / 2} ${top} L ${bw / 2} 8 Z`} fill="#130F38" />
+      <path d={`M ${bw * 0.06} 8 L ${tw * 0.06} ${top} L ${tw / 2} ${top} L ${bw / 2} 8 Z`} fill="#3A3786" />
+      <path d={`M ${-tw / 2 - 14} ${top} L ${tw / 2 + 14} ${top} L ${tw / 2 + 14} ${top - 46} L ${tw / 4} ${top - 46} L ${tw / 4} ${top - 80} L ${-tw / 4} ${top - 80} L ${-tw / 4} ${top - 46} L ${-tw / 2 - 14} ${top - 46} Z`} fill="#16123E" />
+      {lit > 0.004 ? (
+        <g opacity={lit.toFixed(3)}>
+          {smoke ? <path d={smoke} fill="url(#stSmokeG)" opacity={0.55} filter="url(#stSmkBlur)" /> : null}
+          {flare > 0.01 ? <circle cx={0} cy={top - 70} r={(2200 + 1800 * flare).toFixed(0)} fill="url(#stFireG)" opacity={(0.6 * flare).toFixed(3)} /> : null}
+          <circle cx={0} cy={top - 70} r={1100} fill="url(#stFireG)" opacity={(0.34 * f).toFixed(3)} />
+          <circle cx={0} cy={top - 70} r={330} fill="url(#stFireG)" opacity={(0.8 * f).toFixed(3)} />
+          <path d={`M -70 ${top - 40} C -80 ${top - 120} -20 ${top - 170} 0 ${(top - 250 * f).toFixed(1)} C 18 ${top - 170} 82 ${top - 120} 70 ${top - 40} Z`} fill="#FFB25A" />
+          <path d={`M -34 ${top - 44} C -38 ${top - 100} -8 ${top - 130} 0 ${(top - 175 * f).toFixed(1)} C 10 ${top - 130} 40 ${top - 100} 34 ${top - 44} Z`} fill="#FFF1C8" />
+          <path d={`M ${-tw / 2} ${top} L ${tw / 2} ${top} L ${tw / 2 + 10} ${top + 120} L ${-tw / 2 - 10} ${top + 120} Z`} fill="#FFB466" opacity={(0.25 * f).toFixed(3)} />
+        </g>
+      ) : null}
+    </g>
+  );
+};
+const StageBeacons: React.FC<{T: number; lineStart: number; lineEnd: number}> = ({T, lineStart, lineEnd}) => (
+  <g>
+    <defs>
+      <radialGradient id="stFireG">
+        <stop offset={0} stopColor="#FFE9B0" stopOpacity={1} />
+        <stop offset={0.25} stopColor="#FFB45C" stopOpacity={0.55} />
+        <stop offset={0.6} stopColor="#FF8A3A" stopOpacity={0.14} />
+        <stop offset={1} stopColor="#FF7A30" stopOpacity={0} />
+      </radialGradient>
+      <linearGradient id="stSmokeG" x1={0} y1={1} x2={0} y2={0}>
+        <stop offset={0} stopColor="#E0A07A" stopOpacity={0.3} />
+        <stop offset={0.3} stopColor="#9C8FC2" stopOpacity={0.12} />
+        <stop offset={1} stopColor="#8A86C4" stopOpacity={0} />
+      </linearGradient>
+      <filter id="stSmkBlur" x="-50%" y="-20%" width="200%" height="140%">
+        <feGaussianBlur stdDeviation={30} />
+      </filter>
+    </defs>
+    {STEPS.map((_, i) => (
+      <StageBeacon key={i} i={i} T={T} at={beaconIgniteT(i, lineStart, lineEnd)} />
+    ))}
+  </g>
+);
+
 export const IngestionStage: React.FC<{extra?: React.ReactNode}> = ({extra}) => {
   const {T} = useStory();
   const push = easeInOutCubic(clamp((T - 5.5) / 4.7));
@@ -249,6 +326,7 @@ export const IngestionStage: React.FC<{extra?: React.ReactNode}> = ({extra}) => 
           <ellipse cx={960} cy={560} rx={1100} ry={120} fill="url(#horizonG)" />
           <Grid T={T} />
           <line x1={0} y1={560} x2={W} y2={560} stroke="#9C8CFF" strokeWidth={1.2} opacity={0.35} />
+          {isDesert() ? <StageBeacons T={T} lineStart={lineStart} lineEnd={lineEnd} /> : null}
           <ellipse cx={960} cy={CARD.y} rx={980} ry={210} fill="url(#poolG)" />
           <Pages T={T} />
           {STEPS.map((s, i) => (

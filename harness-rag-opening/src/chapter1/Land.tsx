@@ -12,37 +12,18 @@
  * Moon: high on the right → right-facing slopes lit, shadows fall to the left and a little back.
  */
 import React, {useMemo} from 'react';
-import {clamp, easeOutCubic, lerp, mixColor, rng} from '../lib/math';
+import {clamp, easeInOutSine, easeOutCubic, lerp, mixColor, rng} from '../lib/math';
 import {Crest, DuneSpec, makeCrests, ridgeY} from '../desert/Dunes';
 import {DOCS, ROW, ROW_CARD} from './data';
 import {f1, seg} from './kit';
-import {B, cam, docXf, lampState, rowState} from './model';
+import {B, cam, docXf, igniteAt, lampState, RELAY, rowState, STEP_AT, YUMEN_FLASH} from './model';
+import {Camelthorn, Caravan, DustDefs, EntityShadows, GroundDocs, GroundDrift, GroundThorns, MainDust, MoteDefs, Motes, Ripple, Streamers, swayAt, Tracks} from './Life';
+import {depthAt, footAt, groundCol, GROUND_Y, kD, kP, LAND_L, sxOf, syOf, View, viewOf} from './ground';
 
 const W = 1920;
 const H = 1080;
-export const GROUND_Y = ROW_CARD.y + ROW_CARD.h / 2; // 1012 — the row cards stand on the sand
-const LAND_L = 1500; // world px per unit of depth
-
-// ---------------------------------------------------------------- view / projection
-export type View = {cx: number; cy: number; z: number; hy: number; gy: number; Hc: number};
-export const landView = (t: number): View => {
-  const c = cam(t);
-  const hy = clamp(560 + (540 - c.y) * 0.3, 470, 760);
-  const gy = 540 + (GROUND_Y - c.y) * c.z;
-  return {cx: c.x, cy: c.y, z: c.z, hy, gy, Hc: Math.max(20, gy - hy) / c.z};
-};
-const kD = (v: View, D: number) => 1 / Math.max(0.02, D - 1 + 1 / v.z);
-const kP = (v: View, p: number) => kD(v, 1 / p);
-const sxOf = (v: View, X: number, k: number) => 960 + (X - v.cx) * k;
-const syOf = (v: View, k: number) => v.hy + v.Hc * k;
-/** depth of the ground seen at screen row y (y > hy) */
-const depthAt = (v: View, y: number) => v.Hc / Math.max(0.01, y - v.hy) + 1 - 1 / v.z;
-/** the ground point under screen (x, y) */
-const footAt = (v: View, x: number, y: number) => {
-  const D = depthAt(v, y);
-  const k = kD(v, D);
-  return {D, k, X: v.cx + (x - 960) / k};
-};
+export {GROUND_Y};
+export const landView = (t: number): View => viewOf(cam(t));
 
 // ---------------------------------------------------------------- noise
 const hash2 = (a: number, b: number) => {
@@ -61,26 +42,6 @@ const vnoise2 = (x: number, y: number) => {
   return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), su), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), su), sw);
 };
 
-// ---------------------------------------------------------------- palette (cooler / darker than the content)
-const GROUND_C: [number, string][] = [
-  [0.45, '#100D30'],
-  [0.85, '#151238'],
-  [1.25, '#1A1641'],
-  [1.9, '#1F1A4B'],
-  [3.0, '#231E54'],
-  [5.0, '#27215B'],
-  [9.0, '#2B2462'],
-  [22, '#302868'],
-];
-export const groundCol = (D: number) => {
-  if (D <= GROUND_C[0][0]) return GROUND_C[0][1];
-  for (let i = 0; i < GROUND_C.length - 1; i++) {
-    const [d0, c0] = GROUND_C[i];
-    const [d1, c1] = GROUND_C[i + 1];
-    if (D <= d1) return mixColor(c0, c1, (Math.log(D) - Math.log(d0)) / (Math.log(d1) - Math.log(d0)));
-  }
-  return GROUND_C[GROUND_C.length - 1][1];
-};
 const WARM = '#FFC27A';
 
 // ---------------------------------------------------------------- dunes (port of the opening's DuneBody, drawn per parallax layer)
@@ -110,8 +71,8 @@ const ownerOf = (s: DuneSpec, x: number) => {
   });
   return o;
 };
-const duneGeo = (s: DuneSpec, x0: number, x1: number, step: number) => {
-  const bottom = s.base + 70;
+const duneGeo = (s: DuneSpec, x0: number, x1: number, step: number, deep = 70) => {
+  const bottom = s.base + deep;
   let sil = `M ${x0} ${bottom} L ${x0} ${ridgeY(s, x0).toFixed(1)}`;
   for (let x = x0 + step; x <= x1; x += step) sil += ` L ${x} ${ridgeY(s, x).toFixed(1)}`;
   sil += ` L ${x1} ${bottom} Z`;
@@ -140,12 +101,34 @@ const duneGeo = (s: DuneSpec, x0: number, x1: number, step: number) => {
   });
   return {sil, lit, rims, slips};
 };
+/** wind ripples on a near dune's face: wavy lines that follow the crest and flatten out toward its foot */
+const faceRipples = (s: DuneSpec, x0: number, x1: number) => {
+  const out: string[] = [];
+  for (let j = 1; j <= 7; j++) {
+    const f = Math.pow(j / 8, 1.2);
+    let d = '';
+    let pen = false;
+    for (let x = x0; x <= x1; x += 24) {
+      const on = Math.sin(x / (900 + 140 * j) + j * 2.1) + 0.6 * Math.sin(x / 330 + j) > -0.2;
+      if (!on) {
+        pen = false;
+        continue;
+      }
+      const y = lerp(ridgeY(s, x), s.base + 320, f) + (6 + 3 * j) * Math.sin(x / (120 + 25 * j) + j * 1.3);
+      d += `${pen ? 'L' : 'M'} ${x} ${y.toFixed(1)} `;
+      pen = true;
+    }
+    out.push(d);
+  }
+  return out.join('');
+};
 type DLook = {top: string; litT: string; litB: string; rim: string; rimO: number; slip: string};
-const DuneLayer: React.FC<{v: View; p: number; s: DuneSpec; x0: number; x1: number; look: DLook; id: string; hTop: number; step?: number}> = ({v, p, s, x0, x1, look, id, hTop, step = 12}) => {
-  const geo = useMemo(() => duneGeo(s, x0, x1, step), [s, x0, x1, step]);
-  const k = kP(v, p);
+const DuneLayer: React.FC<{v: View; p: number; s: DuneSpec; x0: number; x1: number; look: DLook; id: string; hTop: number; step?: number; D?: number; deep?: number}> = ({v, p, s, x0, x1, look, id, hTop, step = 12, D, deep = 70}) => {
+  const geo = useMemo(() => duneGeo(s, x0, x1, step, deep), [s, x0, x1, step, deep]);
+  const rips = useMemo(() => (deep > 70 ? faceRipples(s, x0, x1) : null), [s, x0, x1, deep]);
+  const k = D !== undefined ? kD(v, D) : kP(v, p);
   const by = syOf(v, k);
-  const bot = groundCol(1 / p);
+  const bot = D !== undefined ? '#18143F' : groundCol(1 / p);
   return (
     <g transform={`translate(${(960 - v.cx * k).toFixed(2)} ${(by - s.base * k).toFixed(2)}) scale(${k.toFixed(5)})`}>
       <defs>
@@ -177,6 +160,12 @@ const DuneLayer: React.FC<{v: View; p: number; s: DuneSpec; x0: number; x1: numb
       {geo.rims.map((d, i) => (
         <path key={`r${i}`} d={d} stroke={look.rim} strokeWidth={(1.25 / k).toFixed(2)} fill="none" opacity={look.rimO} strokeLinecap="round" />
       ))}
+      {rips ? (
+        <g>
+          <path d={rips} stroke={look.slip} strokeWidth={(2.2 / k).toFixed(2)} fill="none" opacity={0.5} transform="translate(0 4)" />
+          <path d={rips} stroke={look.rim} strokeWidth={(1.0 / k).toFixed(2)} fill="none" opacity={0.13} />
+        </g>
+      ) : null}
     </g>
   );
 };
@@ -214,6 +203,32 @@ const P_FAR1 = 0.022;
 const P_FAR2 = 0.032;
 const P_MID1 = 0.2;
 const P_MID2 = 0.36;
+/**
+ * 收尾 only: near dunes in front of the content plane (D < 0). As the camera pulls far back over the desert
+ * they roll in from the bottom of the frame and settle in front of the horizon (the cliff rises in front of them).
+ */
+const NEAR: {D: number; s: DuneSpec; id: string; look: DLook; str: boolean}[] = [
+  {D: -0.15, s: {crests: thin(makeCrests(841, -7000, 15000, 130, 240, 1600, 3300), 84, 0.8), base: 0, seed: 31, grain: 5}, id: 'c1n0', str: true, look: {top: '#1B1747', litT: '#312B74', litB: '#221D55', rim: '#8A83DA', rimO: 0.3, slip: '#100D30'}},
+  {D: -0.8, s: {crests: thin(makeCrests(842, -7000, 15000, 120, 220, 1500, 3000), 85, 0.78), base: 0, seed: 32, grain: 5}, id: 'c1n1', str: true, look: {top: '#18143F', litT: '#2C2669', litB: '#1E1A4E', rim: '#8A83DA', rimO: 0.3, slip: '#0D0B2A'}},
+  {D: -1.8, s: {crests: thin(makeCrests(843, -7000, 15000, 110, 200, 1400, 2800), 86, 0.8), base: 0, seed: 33, grain: 4}, id: 'c1n2', str: false, look: {top: '#151238', litT: '#28225F', litB: '#1B1747', rim: '#8A83DA', rimO: 0.28, slip: '#0B0924'}},
+];
+const NearDunes: React.FC<{v: View; t: number}> = ({v, t}) => {
+  if (t < 57.5) return null;
+  return (
+    <g>
+      {NEAR.map((n) => {
+        const k = kD(v, n.D);
+        if (syOf(v, k) - 260 * k > H + 20) return null; // not in frame yet
+        return (
+          <g key={n.id}>
+            <DuneLayer v={v} p={1 / n.D} D={n.D} s={n.s} x0={-7000} x1={15000} id={n.id} hTop={260} step={16} deep={4000} look={n.look} />
+            {n.str ? <Streamers v={v} t={t} s={n.s} p={1 / n.D} scale={1.7} id={`${n.id}Str`} color="#B3ACF0" /> : null}
+          </g>
+        );
+      })}
+    </g>
+  );
+};
 
 // ---------------------------------------------------------------- 玉门关 + 五烽: one landmark per pipeline step
 type Mark = {kind: 'pass' | 'beacon'; X: number; p: number; at: number; hill: number};
@@ -221,11 +236,11 @@ type Mark = {kind: 'pass' | 'beacon'; X: number; p: number; at: number; hill: nu
 const mk = (kind: Mark['kind'], sx1: number, p: number, at: number, hill: number): Mark => ({kind, X: 960 + (sx1 - 960) / p, p, at, hill});
 export const MARKS: Mark[] = [
   mk('pass', 272, 0.04, -99, 60), // ① 文档 — the pass, lit from the start
-  mk('beacon', 975, 0.05, 2.2, 300), // ② 解析
-  mk('beacon', 1230, 0.06, B.s1End, 300), // ③ 切片
-  mk('beacon', 1549, 0.075, B.s2End, 260), // ④ 抽取
-  mk('beacon', 1778, 0.09, B.s3End, 210), // ⑤ 归一
-  mk('beacon', 2051, 0.11, B.s4End, 160), // ⑥ Wiki
+  mk('beacon', 400, 0.05, igniteAt(0), 300), // ② 解析 — the first beacon outside the pass, lit when the relayed fire arrives
+  mk('beacon', 900, 0.06, igniteAt(1), 300), // ③ 切片 (in the gap between the hero page and the tree at the end of S1)
+  mk('beacon', 1549, 0.075, igniteAt(2), 260), // ④ 抽取
+  mk('beacon', 1778, 0.09, igniteAt(3), 210), // ⑤ 归一
+  mk('beacon', 2051, 0.11, igniteAt(4), 160), // ⑥ Wiki
 ];
 const TOWER = {bw: 250, tw: 160, h: 470};
 
@@ -298,6 +313,7 @@ const Pass: React.FC<{m: Mark; t: number}> = ({m, t}) => {
   const w = 860;
   const h = 700;
   const f = 0.9 + 0.1 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1);
+  const fl = yumenFlash(t);
   // battlements: merlons rise above the wall top, sky shows through the gaps (~4 px at landmark scale)
   const M = 110;
   const top = y0 - h;
@@ -323,9 +339,17 @@ const Pass: React.FC<{m: Mark; t: number}> = ({m, t}) => {
       <path d={`M -230 ${y0 + 6} L -230 ${y0 - 250} A 110 110 0 0 1 -10 ${y0 - 250} L -10 ${y0 + 6} Z`} fill="#FFC27A" opacity={0.9} />
       <path d={`M -190 ${y0 + 6} L -190 ${y0 - 240} A 70 70 0 0 1 -50 ${y0 - 240} L -50 ${y0 + 6} Z`} fill="#FFF0C8" opacity={0.85 * f} />
       <circle cx={-120} cy={y0 - 170} r={260} fill="url(#c1FireG)" opacity={(0.7 * f).toFixed(3)} />
+      {/* 玉门关 answers: when its name is read out of PDF #02, and when footnote ③ leads back to 「一、出玉门关」 */}
+      {fl > 0.01 ? <circle cx={-120} cy={y0 - 200} r={f1(1000 + 2000 * fl)} fill="url(#c1FireG)" opacity={(0.6 * Math.min(1, fl)).toFixed(3)} /> : null}
+      {YUMEN_FLASH.map((tf, j) => {
+        const a = t - tf;
+        if (a < 0 || a > 1.5) return null;
+        return <circle key={j} cx={-120} cy={y0 - 200} r={f1(900 + 2300 * easeOutCubic(a / 1.5) * 1.5)} fill="none" stroke="#FFD27A" strokeWidth={60} opacity={(0.85 * (1 - a / 1.5) ** 2).toFixed(3)} />;
+      })}
     </g>
   );
 };
+const yumenFlash = (t: number) => YUMEN_FLASH.reduce((s, tf) => s + (t >= tf ? Math.exp(-1.6 * (t - tf)) * clamp((t - tf) / 0.12) : 0), 0);
 
 const Landmarks: React.FC<{v: View; t: number}> = ({v, t}) => (
   <g>
@@ -341,6 +365,48 @@ const Landmarks: React.FC<{v: View; t: number}> = ({v, t}) => (
     })}
   </g>
 );
+
+/** 烽火传信: at each step change the fire runs along the skyline from the lit landmark to the next beacon */
+const flameY = (m: Mark) => (m.kind === 'pass' ? -m.hill - 860 : -m.hill - TOWER.h - 90);
+const RelayFire: React.FC<{v: View; t: number}> = ({v, t}) => {
+  const els: React.ReactNode[] = [];
+  STEP_AT.forEach((at, i) => {
+    const t0 = at - RELAY.lead;
+    const t1 = at + RELAY.arrive;
+    if (t < t0 || t > t1 + 0.4) return;
+    const pt = (m: Mark) => {
+      const k = kP(v, m.p);
+      return {x: sxOf(v, m.X, k), y: syOf(v, k) + flameY(m) * k};
+    };
+    const A = pt(MARKS[i]);
+    const Z = pt(MARKS[i + 1]);
+    if (Math.max(A.x, Z.x) < -50 || Math.min(A.x, Z.x) > W + 50) return;
+    const dist = Math.hypot(Z.x - A.x, Z.y - A.y);
+    const ctl = {x: (A.x + Z.x) / 2, y: Math.min(A.y, Z.y) - (26 + 0.12 * dist)};
+    const P = (u: number) => ({x: (1 - u) * (1 - u) * A.x + 2 * (1 - u) * u * ctl.x + u * u * Z.x, y: (1 - u) * (1 - u) * A.y + 2 * (1 - u) * u * ctl.y + u * u * Z.y});
+    const u = easeInOutSine(seg(t, t0, t1));
+    const fade = 1 - seg(t, t1, t1 + 0.4);
+    const head = P(u);
+    const trail: React.ReactNode[] = [];
+    const N = 16;
+    for (let q = 0; q < N; q++) {
+      const a = Math.max(0, u - 0.34 * (1 - q / N));
+      const b = Math.max(0, u - 0.34 * (1 - (q + 1) / N));
+      if (b <= a) continue;
+      const pa = P(a);
+      const pb = P(b);
+      trail.push(<line key={q} x1={f1(pa.x)} y1={f1(pa.y)} x2={f1(pb.x)} y2={f1(pb.y)} stroke="#FFC77A" strokeWidth={(0.6 + 2.2 * (q / N)).toFixed(2)} strokeLinecap="round" opacity={(0.75 * (q / N) * fade).toFixed(3)} />);
+    }
+    els.push(
+      <g key={i}>
+        {trail}
+        <circle cx={f1(head.x)} cy={f1(head.y)} r={18} fill="url(#c1FireG)" opacity={(0.95 * fade).toFixed(3)} />
+        <circle cx={f1(head.x)} cy={f1(head.y)} r={2.6} fill="#FFF1C8" opacity={fade.toFixed(3)} />
+      </g>,
+    );
+  });
+  return <g>{els}</g>;
+};
 
 // ---------------------------------------------------------------- moonlit sand: perspective ripples + glints
 const RIP = {dD: 0.055, slant: 0.09, lam: 190};
@@ -422,7 +488,7 @@ const sandField = (v: View) => {
 };
 
 // ---------------------------------------------------------------- processing light → data grid
-type Pool = {X: number; D: number; R: number; I: number};
+type Pool = {X: number; D: number; R: number; I: number; kind: 'scan' | 'lamp'};
 const HOVER = 100; // px between a floating page and its ground footprint (S1, z = 1)
 const pools = (v: View, t: number): Pool[] => {
   const out: Pool[] = [];
@@ -434,11 +500,11 @@ const pools = (v: View, t: number): Pool[] => {
     const bot = 540 + (h.y + (DOCS[0].h / 2) * h.s - v.cy) * v.z;
     const ft = footAt(v, sx, bot + HOVER * v.z);
     const u = seg(t, B.scanA, B.scanB);
-    out.push({X: ft.X, D: ft.D - 0.1, R: 300 + 60 * u, I: sI * (0.7 + 0.3 * u)});
+    out.push({X: ft.X, D: ft.D - 0.1, R: 300 + 60 * u, I: sI * (0.7 + 0.3 * u), kind: 'scan'});
   }
   // S3 抽取: the lantern (LLM) lights the sand in front of the cards it reads
   const L = lampState(t);
-  if (L.mode === 'scan' && L.cone > 0.003) out.push({X: L.x, D: 0.985, R: 440, I: L.cone});
+  if (L.mode === 'scan' && L.cone > 0.003) out.push({X: L.x, D: 0.985, R: 440, I: L.cone, kind: 'lamp'});
   return out;
 };
 const poolEllipse = (v: View, p: Pool) => {
@@ -563,7 +629,6 @@ export const CardMounds: React.FC<{t: number}> = ({t}) => {
 export const Land: React.FC<{t: number}> = ({t}) => {
   const v = landView(t);
   const {hy} = v;
-  const landO = 1 - seg(t, B.outA, B.outA + 1.6); // the finale re-stages the land (later)
   const field = sandField(v);
   const Dsplit = 1 / P_MID2;
   const ps = pools(v, t);
@@ -575,8 +640,13 @@ export const Land: React.FC<{t: number}> = ({t}) => {
   const ripFar = field.rips.filter((r) => r.D > Dsplit);
   const ripNear = field.rips.filter((r) => r.D <= Dsplit);
   return (
-    <g opacity={landO.toFixed(3)}>
+    <g>
       <defs>
+        <clipPath id="c1GdClip" clipPathUnits="userSpaceOnUse">
+          <rect x={-6000} y={-6000} width={12000} height={6000} />
+        </clipPath>
+        <MoteDefs />
+        <DustDefs />
         <linearGradient id="c1GroundG" x1={0} y1={f1(hy)} x2={0} y2={H} gradientUnits="userSpaceOnUse">
           {offs.map((o, i) => (
             <stop key={i} offset={o} stopColor={stops[i]} />
@@ -664,8 +734,11 @@ export const Land: React.FC<{t: number}> = ({t}) => {
       <FarRidge v={v} p={P_FAR2} s={FAR2} grad="c1Far2G" rim="#A99EF0" rimO={0.2} />
       <Landmarks v={v} t={t} />
       <rect x={0} y={f1(hy - 34)} width={W} height={86} fill="url(#c1HazeG)" />
-      {/* mid dunes, sand ripples (interleaved by depth) */}
+      <RelayFire v={v} t={t} />
+      {/* mid dunes, sand ripples, the buried corpus (interleaved by depth) */}
+      <GroundDocs v={v} t={t} dMin={1 / P_MID1} dMax={99} />
       <DuneLayer v={v} p={P_MID1} s={MID1} x0={-10000} x1={16000} id="c1m1" hTop={380} look={{top: '#211C52', litT: '#37317C', litB: '#2A2463', rim: '#8079CF', rimO: 0.28, slip: '#16123E'}} />
+      <Streamers v={v} t={t} s={MID1} p={P_MID1} scale={2.1} id="c1StrG1" color="#A9A2EA" />
       {field.patches.filter((p) => p.D > Dsplit).map((p, i) => (
         <ellipse key={i} cx={f1(p.cx)} cy={f1(p.cy)} rx={f1(p.rx)} ry={f1(p.ry)} fill={p.dark ? 'url(#c1PatchD)' : 'url(#c1PatchL)'} opacity={p.o.toFixed(3)} />
       ))}
@@ -675,7 +748,10 @@ export const Land: React.FC<{t: number}> = ({t}) => {
         ))}
       </g>
       <use href="#c1RipFar" stroke="#7C76C6" />
+      <GroundDocs v={v} t={t} dMin={Dsplit} dMax={1 / P_MID1} />
       <DuneLayer v={v} p={P_MID2} s={MID2} x0={-6500} x1={12500} id="c1m2" hTop={320} look={{top: '#1C1849', litT: '#342E79', litB: '#25205A', rim: '#8A83DA', rimO: 0.32, slip: '#110E33'}} />
+      <Streamers v={v} t={t} s={MID2} p={P_MID2} scale={1.9} id="c1StrG2" color="#B3ACF0" />
+      <Caravan v={v} t={t} s={MID2} p={P_MID2} />
       {field.patches.filter((p) => p.D <= Dsplit).map((p, i) => (
         <ellipse key={i} cx={f1(p.cx)} cy={f1(p.cy)} rx={f1(p.rx)} ry={f1(p.ry)} fill={p.dark ? 'url(#c1PatchD)' : 'url(#c1PatchL)'} opacity={p.o.toFixed(3)} />
       ))}
@@ -685,6 +761,9 @@ export const Land: React.FC<{t: number}> = ({t}) => {
         ))}
       </g>
       <use href="#c1RipNear" stroke="#7C76C6" />
+      <Tracks v={v} />
+      <GroundThorns v={v} t={t} />
+      <GroundDocs v={v} t={t} dMin={-99} dMax={Dsplit} />
       {field.glints.map((g, i) => (
         <circle key={i} cx={f1(g.x)} cy={f1(g.y)} r={g.r.toFixed(2)} fill="#DCD8FF" opacity={(tw(g) * 0.6).toFixed(3)} />
       ))}
@@ -703,38 +782,19 @@ export const Land: React.FC<{t: number}> = ({t}) => {
           ))}
         </g>
       ) : null}
+      {ps.map((p, i) => (p.kind === 'scan' ? <Motes key={`m${i}`} e={poolEllipse(v, p)} I={p.I} k={kD(v, p.D)} t={t} seed={71} /> : null))}
       <DocShadows v={v} t={t} />
+      <MainDust v={v} t={t} />
       <CardShadows v={v} t={t} />
+      <EntityShadows v={v} t={t} />
+      <Ripple v={v} t={t} />
+      <NearDunes v={v} t={t} />
+      <GroundDrift v={v} t={t} />
     </g>
   );
 };
 
 // ---------------------------------------------------------------- foreground (scene-scoped, in front of the World)
-const Camelthorn: React.FC<{x: number; y: number; s: number; seed: number}> = ({x, y, s, seed}) => {
-  const r = rng(seed);
-  const br: React.ReactNode[] = [];
-  for (let b = 0; b < 17; b++) {
-    const a = ((-78 + (156 * b) / 16 + (r() - 0.5) * 14) * Math.PI) / 180;
-    const L = (38 + 56 * r()) * s * (1 - 0.35 * Math.abs(Math.sin(a)));
-    const bend = (r() - 0.5) * 18 * s;
-    const ex = x + Math.sin(a) * L;
-    const ey = y - Math.cos(a) * L;
-    const mx = x + Math.sin(a) * L * 0.5 + bend;
-    const my = y - Math.cos(a) * L * 0.55;
-    br.push(<path key={`b${b}`} d={`M ${f1(x)} ${f1(y)} Q ${f1(mx)} ${f1(my)} ${f1(ex)} ${f1(ey)}`} stroke="#06051A" strokeWidth={(1.9 * s).toFixed(2)} fill="none" strokeLinecap="round" />);
-    for (let q = 1; q <= 4; q++) {
-      const u = q / 5;
-      const px = lerp(lerp(x, mx, u), lerp(mx, ex, u), u);
-      const py = lerp(lerp(y, my, u), lerp(my, ey, u), u);
-      const side = q % 2 ? 1 : -1;
-      const ta = a + side * 0.9;
-      const tl = (5 + 5 * r()) * s;
-      br.push(<path key={`t${b}-${q}`} d={`M ${f1(px)} ${f1(py)} L ${f1(px + Math.sin(ta) * tl)} ${f1(py - Math.cos(ta) * tl)}`} stroke="#06051A" strokeWidth={(1.1 * s).toFixed(2)} strokeLinecap="round" />);
-    }
-    if (Math.sin(a) > 0.1) br.push(<path key={`l${b}`} d={`M ${f1(mx + 1)} ${f1(my)} Q ${f1((mx + ex) / 2 + 1.2)} ${f1((my + ey) / 2)} ${f1(ex + 0.8)} ${f1(ey)}`} stroke="#7770CC" strokeWidth={0.95 * s} fill="none" opacity={0.6} />);
-  }
-  return <g>{br}</g>;
-};
 const Slips: React.FC<{x: number; y: number; s: number; rot: number}> = ({x, y, s, rot}) => {
   // a bundle of 木简, splayed open and half-buried in the sand; one slip has slid out
   const SL = [
@@ -774,31 +834,33 @@ const FORE = [
   {
     // S1 · 解析
     a: 1.9, b: 2.7, c: 13.1, d: 13.9, ref: {x: 960, y: 540},
-    el: (
+    el: (t: number) => (
       <g>
-        <Camelthorn x={118} y={958} s={1.15} seed={7} />
+        <Camelthorn x={118} y={958} s={1.15} seed={7} sway={swayAt(t, 0.3)} />
         <Lip d="M -30 1090 L -30 962 C 40 944 120 938 205 950 C 290 962 370 996 470 1090 Z" rim="M 120 940 C 210 948 300 966 380 1006" />
         <Slips x={1745} y={1012} s={0.95} rot={-14} />
         <Lip d="M 1500 1090 C 1580 1030 1660 1000 1760 994 C 1830 990 1890 994 1950 1002 L 1950 1090 Z" rim="M 1640 1012 C 1700 998 1760 993 1830 993" />
-        <Camelthorn x={1890} y={1000} s={0.75} seed={19} />
+        <Camelthorn x={1890} y={1000} s={0.75} seed={19} sway={swayAt(t, 2.1)} />
       </g>
     ),
   },
   {
     // S3 · 抽取
     a: 19.6, b: 20.4, c: 27.2, d: 28.4, ref: {x: 3610, y: 640},
-    el: (
+    el: (t: number) => (
       <g>
         <Slips x={92} y={1030} s={0.9} rot={12} />
         <Lip d="M -30 1090 L -30 1004 C 40 990 110 986 190 996 C 260 1006 320 1030 390 1090 Z" rim="M 90 988 C 170 990 240 1004 300 1030" />
         <Lip d="M 1540 1090 C 1620 1040 1700 1012 1790 1004 C 1850 999 1900 1000 1950 1006 L 1950 1090 Z" rim="M 1680 1020 C 1740 1008 1800 1002 1870 1001" />
-        <Camelthorn x={1800} y={1008} s={1.05} seed={31} />
+        <Camelthorn x={1800} y={1008} s={1.05} seed={31} sway={swayAt(t, 4.2)} />
       </g>
     ),
   },
 ];
 export const LandFore: React.FC<{t: number}> = ({t}) => {
   const c = cam(t);
+  const v = landView(t);
+  const lampPools = pools(v, t).filter((p) => p.kind === 'lamp');
   return (
     <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
       <defs>
@@ -806,6 +868,7 @@ export const LandFore: React.FC<{t: number}> = ({t}) => {
           <stop offset={0} stopColor="#0D0C22" />
           <stop offset={1} stopColor="#070612" />
         </linearGradient>
+        <MoteDefs />
         <filter id="c1FgBlur" x="-5%" y="-5%" width="110%" height="110%">
           <feGaussianBlur stdDeviation={1.3} />
         </filter>
@@ -817,10 +880,14 @@ export const LandFore: React.FC<{t: number}> = ({t}) => {
         const dy = -(c.y - f.ref.y) * 1.35;
         return (
           <g key={i} opacity={o.toFixed(3)} transform={`translate(${f1(dx)} ${f1(dy)})`} filter="url(#c1FgBlur)">
-            {f.el}
+            {f.el(t)}
           </g>
         );
       })}
+      {/* warm sand rising in the lantern's light, in front of the cards it reads */}
+      {lampPools.map((p, i) => (
+        <Motes key={i} e={poolEllipse(v, p)} I={p.I} k={kD(v, p.D)} t={t} seed={93} n={10} rise={1.3} />
+      ))}
     </svg>
   );
 };

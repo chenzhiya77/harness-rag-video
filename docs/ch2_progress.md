@@ -205,7 +205,7 @@
 
 ### 进度
 
-- [ ] 目标 1 并入 v2
+- [x] 目标 1 并入 v2 ✅ 用 v2 的 17 个文件：`src/chapter1/` 11 个（含新的 Life.tsx、ground.ts）、IngestionStage.tsx、events.ts / events_ch1.ts / sfx.py / sfx_ch1.py、`harness-rag-opening/README.md`；Root.tsx、remotion.config.ts、webpack-override.mjs、.gitignore 留本仓库的；render.mjs 加上 v2 的 120 s 超时；stills.mjs 合成两种用法（给 `FRAMES=` 或不给时间参数 → 按帧号，第二章预演；给时间参数 → 片头 / 第一章，`RAW=1` 按秒，`f<帧号>` 按帧）。核对：Chapter1 19 张（1–64 s，含末帧）、OpeningDesert 9 张、Opening 2 张静帧和 ZIP 原版逐像素一致（原版跑的第一张 1 s 差 7 级，是首张渲染时字体没加载完，重渲后一致）；Ch2Previz 第 0 / 126 / 700 帧照常出图。两个 wav 还没推（目标 4）
 - [ ] 目标 2 崖顶篝火
 - [ ] 目标 3 核对
 - [ ] 目标 4 音频

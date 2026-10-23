@@ -16,7 +16,7 @@ let last = -1;
 await renderMedia({
   composition, serveUrl, codec: 'h264', crf: 19, outputLocation: out,
   ...(process.env.RANGE ? {frameRange: process.env.RANGE.split('-').map(Number)} : {}),
-  concurrency: Number(process.env.CONC || 1), scale: Number(process.env.SCALE || 1), imageFormat: 'jpeg', jpegQuality: 92,
+  concurrency: Number(process.env.CONC || 1), scale: Number(process.env.SCALE || 1), imageFormat: 'jpeg', jpegQuality: 92, timeoutInMilliseconds: 120000,
   puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error',
   onProgress: ({renderedFrames, encodedFrames, stitchStage}) => {
     if (renderedFrames - last >= 30 || stitchStage === 'muxing') {

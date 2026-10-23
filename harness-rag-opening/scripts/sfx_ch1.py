@@ -1,8 +1,10 @@
 """Chapter 1 (入库流程) scratch sound design for the animatic, frame-locked to out/events_ch1.json
 (run `npm run sfx:ch1`). Continues the night-desert palette of the opening: a slow D-minor pad that lifts to
 D major for the finale, music-box chimes for every extracted entity (tokens that will later merge share a pitch),
-gold bell dings when entities merge, a low thud for the rejected "三藏法师", soft whooshes on camera moves,
-typing ticks while the wiki page is written and window glints in the cave. Output: public/sfx_ch1.wav."""
+gold bell dings when entities merge, soft whooshes on camera moves, typing ticks while the wiki page is written.
+The land answers too: the beacon fire relayed from step to step, wind in the gusts, camel bells while the caravan
+passes, the 玉门关 chime, the ripple swell across the sand, motes rising into the sky constellation, the ridge and
+the 莫高窟 cliff rising out of the dunes, window glints in the cave. Output: public/sfx_ch1.wav."""
 import json, wave
 import numpy as np
 
@@ -143,13 +145,13 @@ CHORDS = [  # (start, end, midi notes) — lowest note is the soft bass
     (13.0, 21.0, [34, 46, 53, 62, 69, 74]),  # Bbmaj7        切片
     (21.0, 31.0, [41, 53, 60, 64, 67, 69]),  # Fmaj9         抽取
     (31.0, 38.2, [36, 48, 55, 62, 64, 67]),  # C(add9)       归一
-    (38.2, 41.0, [43, 55, 58, 62, 69]),  # Gm(add9)      the impostor
+    (38.2, 41.0, [43, 55, 58, 62, 69]),  # Gm(add9)      background merges
     (41.0, 46.0, [38, 50, 57, 62, 65, 69]),  # Dm
     (46.0, 53.5, [34, 46, 53, 57, 62, 72]),  # Bbmaj9        Wiki
-    (53.5, 58.5, [36, 48, 57, 60, 64, 69]),  # Am/C
-    (58.5, 60.2, [33, 45, 52, 57, 62, 64]),  # Asus4         provenance
-    (60.2, 61.2, [33, 45, 52, 57, 61, 64]),  # A
-    (61.2, 66.0, [38, 50, 57, 62, 66, 69, 76]),  # D(add9)       收尾
+    (53.5, 57.6, [36, 48, 57, 60, 64, 69]),  # Am/C
+    (57.6, 59.6, [33, 45, 52, 57, 62, 64]),  # Asus4         motes rise
+    (59.6, 60.9, [33, 45, 52, 57, 61, 64]),  # A             ridge + cliff rise
+    (60.9, 66.0, [38, 50, 57, 62, 66, 69, 76]),  # D(add9)       收尾
 ]
 pad = np.zeros(N)
 for ci, (a, b, notes) in enumerate(CHORDS):
@@ -160,7 +162,7 @@ for ci, (a, b, notes) in enumerate(CHORDS):
     t = tt(d)
     e = np.clip(t / xa, 0, 1) ** 1.5 * np.clip((d - t) / 1.6, 0, 1) ** 1.2
     if ci == len(CHORDS) - 1:
-        e *= 1 + 0.6 * np.clip((t - (64.0 - t0)) / 0.8, 0, 1)  # bloom with the title
+        e *= 1 + 0.6 * np.clip((t - (B['titleA'] - t0)) / 0.8, 0, 1)  # bloom with the title
     s = np.zeros(len(t))
     for j, n in enumerate(notes):
         f = note(n)
@@ -224,8 +226,14 @@ add(thud(150, 90, 0.4, 0.12), B['sepA'] + 0.1, 0.05, 0.1)
 for b in ev['bursts']:
     add(crackle(0.5, 30), b['t'] + 0.05, 0.06, b['pan'])
     add(whoosh(0.6, lo=(500, 1200), hi=(3000, 9000), peak=0.25), b['t'], 0.03, b['pan'])
-for m in ev['minis']:
-    add(crackle(0.3, 9), m['t'], 0.03, m['pan'])
+for g in ev['gdocs']:  # the half-buried corpus: each page splits (crackle + dust puff), its husk sinks back
+    gg = min(1.0, max(0.25, g['k'] / 1.2)) * (0.45 if abs(g['pan']) >= 0.999 else 1.0)
+    p = g['pan'] * 0.85
+    add(crackle(0.3, 9), g['t'], 0.03 * gg, p)
+    t = tt(0.5)
+    add(band(noise(0.5), 300, 2600) * np.minimum(1, t / 0.03) * np.exp(-t / 0.14), g['t'] + 0.02, 0.022 * gg, p)
+    t = tt(0.7)
+    add(band(noise(0.7), 180, 1100) * np.sin(np.pi * np.clip(t / 0.7, 0, 1)) ** 2, g['t'] + 1.15, 0.012 * gg, p)
 P = np.array(ev['particles'])
 grid = np.arange(0, DUR, 1 / 100)
 dens = np.array([np.sum((P[:, 0] <= g) & (g < P[:, 0] + P[:, 1])) for g in grid], dtype=float)
@@ -293,18 +301,6 @@ for E in ev['entities']:
         add(thud(200, 110, 0.4, 0.08), E['alias'] - 0.02, 0.045, p)
         for n, g in ((86, 0.04), (81, 0.03), (88, 0.025)):
             add(bell(note(n), 2.0, 0.9, 1.2), E['alias'] + 0.03, g, p)
-    elif E['mode'] == 'kumarajiva':
-        add(musicbox(69, 1.2, 0.5), B['rejA'], 0.035, 0.35)
-        add(musicbox(70, 1.4, 0.6), B['rejA'] + 0.32, 0.03, 0.35)
-        hit = B['rejHit']
-        add(thud(140, 46, 0.9, 0.28), hit, 0.16, 0.25)
-        t = tt(0.45)
-        buzz = band((2 * ((92.5 * t) % 1) - 1) + (2 * ((98 * t) % 1) - 1), 140, 1600) * env(0.45, 0.004, 0.14)
-        add(buzz, hit, 0.05, 0.25)
-        add(crackle(0.25, 14), hit, 0.04, 0.25)
-        add(bell(note(69), 1.8, 0.8, 0.9), E['gold'], 0.04, p)
-        add(bell(note(76), 1.8, 0.8, 0.9), E['gold'] + 0.01, 0.03, p)
-        add(musicbox(81, 0.9, 0.35), E['alias'], 0.025, p)
     else:
         n = ENT_NOTE.get(E['ei'], 74)
         add(tok(240, 0.25), E['gold'] - 0.02, 0.03, p)
@@ -347,9 +343,21 @@ add(bell(note(86), 1.8, 0.8, 1.0), B['provA'] + 0.62, 0.04, -0.55)
 add(bell(note(93), 1.8, 0.7, 0.8), B['provA'] + 0.66, 0.025, -0.55)
 
 # --------------------------------------------------------------------- S6 · 收尾: constellation, cave, title
-for _ in range(26):
-    tc = rs.uniform(B['outA'] + 0.4, B['outB'])
-    add(bell(note([86, 88, 90, 93, 95][int(rs.random() * 5)]), 0.8, 0.25, 0.4), tc, 0.01 + 0.01 * rs.random(), rs.uniform(-0.9, 0.9))
+MO = sorted(ev['motes'], key=lambda m: m['b'])
+D_HI = [86, 88, 90, 93, 95, 98]
+for i, m in enumerate(MO):  # a grain lifts off the sand … and lands as a star of the constellation
+    add(tick(2400 + 900 * rs.random(), 0.02), m['a'], 0.007, m['pan'] * 0.35)
+    add(bell(note(D_HI[(i * 2) % 6]), 1.1, 0.32, 0.5), m['b'], 0.008 + 0.005 * rs.random(), m['pan'] * 0.85)
+ma, mb = min(m['a'] for m in MO), max(m['b'] for m in MO)
+d = mb - ma + 0.6
+t = tt(d)
+lift = moving_band(noise(d), lambda u: 1800 + 2500 * u, lambda u: 5000 + 7000 * u) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5
+add_dyn(lift, ma, 0.012, 0.4 * np.sin(np.linspace(0, 3 * np.pi, len(lift))))
+lk = mb + 0.15  # the constellation's links draw in
+d = 0.9
+add(fm(sweep(1175, 2349, d)) * np.sin(np.pi * np.clip(tt(d) / d, 0, 1)) ** 2, lk, 0.006, 0.0)
+add(bell(note(93), 1.8, 0.7, 0.6), lk + 0.6, 0.014, 0.25)
+add(bell(note(98), 1.8, 0.6, 0.5), lk + 0.64, 0.009, -0.25)
 d = B['caveB'] - B['caveA'] + 1.6
 t = tt(d)
 cave = (np.sin(2 * np.pi * note(38) * t) + 0.5 * np.sin(2 * np.pi * note(45) * t)) * np.clip(t / 0.8, 0, 1) * np.clip((d - t) / 0.6, 0, 1)
@@ -362,6 +370,82 @@ ta = B['titleA']
 add(thud(92, 62, 1.6, 0.7), ta, 0.09, 0.0)
 for j, (n, g) in enumerate(((62, 0.04), (69, 0.035), (74, 0.035), (78, 0.03), (81, 0.025))):
     add(bell(note(n), 2.6, 1.3, 0.8), ta + 0.03 * j, g, -0.3 + 0.15 * j)
+
+# --------------------------------------------------------------------- the land: wind, relayed beacon fire, camel bells, 玉门关, ripple, ridge, cliff
+GP = np.array(ev['gustPath'])
+TS = tt(DUR)
+gst = np.interp(TS, GP[:, 0], GP[:, 1])
+gpan = np.zeros(N)  # each gust blows across from the right to the left (downwind = left)
+on, ga = False, 0.0
+for tg, vg in GP:
+    if vg > 0.03 and not on:
+        on, ga = True, tg
+    elif on and vg <= 0.03:
+        on = False
+        i0, i1 = int(ga * SR), min(N, int(tg * SR))
+        gpan[i0:i1] = np.linspace(0.55, -0.55, i1 - i0)
+wind = band(noise(DUR), 140, 1100) * (0.08 + gst) + 0.5 * band(noise(DUR), 1700, 4200, soft=0.12) * gst ** 2
+add_dyn(wind, 0, 0.03, gpan)
+
+def camel_bell(f, dur=1.5):
+    t = tt(dur)
+    s = np.zeros(len(t))
+    for r_, a_, d_ in ((1.0, 1.0, 0.5), (2.43, 0.42, 0.22), (3.88, 0.22, 0.12), (5.6, 0.1, 0.07)):
+        s += a_ * np.sin(2 * np.pi * f * r_ * t + rs.random() * 6.28) * np.exp(-t / d_)
+    s *= np.minimum(1, t / 0.0015) * (1 + 0.05 * np.sin(2 * np.pi * 5.2 * t))
+    return s + 0.25 * band(noise(dur), 1500, 6000) * np.exp(-t / 0.004)
+
+CAMEL_N = [57, 64, 69, 62]
+for wi, (a, b, c, d) in enumerate(ev['caravan']):
+    fin = wi == len(ev['caravan']) - 1
+    tc = a + 0.15 * rs.random()
+    k = 0
+    while tc < min(d, DUR):
+        o = min(1.0, max(0.0, (tc - a) / (b - a))) * (1 - min(1.0, max(0.0, (tc - c) / (d - c))))
+        pn = (-0.3 + 0.3 * (tc - a) / (d - a)) if fin else 0.5
+        n = CAMEL_N[(k + int(rs.random() * 2)) % len(CAMEL_N)]
+        add(camel_bell(note(n) * (1 + 0.004 * rs.standard_normal())), tc, (0.024 if fin else 0.016) * o * (0.6 + 0.4 * rs.random()), pn)
+        tc += 0.5 + 0.55 * rs.random()
+        k += 1
+
+for r in ev['relays']:  # the fire is carried to the next beacon … and it catches
+    d = r['b'] - r['a'] + 0.3
+    sw = whoosh(d, lo=(300, 900), hi=(1500, 6000), peak=0.75, sharp=6)
+    fl = band(noise(d), 250, 1400) * np.sin(np.pi * np.clip(tt(d) / d, 0, 1))
+    sig = sw + 0.5 * fl + 0.5 * crackle(d, int(d * 34))[:len(sw)]
+    add_dyn(sig, r['a'], 0.03, pan_ramp(len(sig), r['p0'], r['p1']))
+    add(thud(96, 46, 1.0, 0.32), r['b'], 0.05, r['p1'])
+    add(crackle(1.0, 44, 2.4), r['b'], 0.05, r['p1'])
+    t = tt(1.6)
+    add(band(noise(1.6), 200, 1800) * np.minimum(1, t / 0.04) * np.exp(-t / 0.45), r['b'], 0.03, r['p1'])
+
+for y in ev['yumen']:  # 玉门关 answers
+    add(bell(note(81), 2.4, 1.0, 0.7), y['t'], 0.022, y['pan'])
+    add(bell(note(88), 2.4, 0.9, 0.6), y['t'] + 0.05, 0.016, y['pan'])
+    add(bell(note(69), 2.4, 1.2, 0.4), y['t'] + 0.02, 0.014, y['pan'])
+
+tr = ev['ripple']  # the ring of sand ripples spreading from the first merge
+d = 2.6
+t = tt(d)
+swell = (np.sin(2 * np.pi * 55 * t) + 0.45 * np.sin(2 * np.pi * 110.4 * t)) * np.minimum(1, t / 0.25) * np.exp(-t / 0.9)
+ring_hiss = moving_band(noise(d), lambda u: 300 + 900 * u, lambda u: 1200 + 3500 * u) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 2
+add(swell, tr, 0.05, 0.0)
+add_dyn(ring_hiss, tr + 0.1, 0.014, 0.6 * np.sin(np.linspace(0, 2 * np.pi, len(ring_hiss))))
+add(bell(note(50), 3.0, 1.4, 0.3), tr + 0.04, 0.025, 0.0)
+
+d = 1.4  # the front ridge + caravan rise in from below; the near dunes roll in
+add_dyn(whoosh(d, lo=(110, 380), hi=(700, 2600), peak=0.45, sharp=3.5), ev['ridge'] - 0.1, 0.06, pan_ramp(int(d * SR), -0.35, 0.2))
+add(band(noise(1.0), 400, 3200) * env(1.0, 0.06, 0.3), ev['ridge'] + 0.35, 0.018, -0.2)
+
+tc = ev['cliff']  # the 莫高窟 cliff rises out of the sand, sand pouring off its ledges
+d = 2.4
+t = tt(d)
+rum = band(noise(d), 28, 170) * 2.2 + 0.6 * np.sin(2 * np.pi * 41 * t) + 0.3 * np.sin(2 * np.pi * 61.7 * t)
+add(rum * np.minimum(1, t / 0.18) * np.exp(-t / 0.75), tc, 0.11, 0.0)
+d = 2.8
+t = tt(d)
+pour = band(noise(d), 1400, 7500) * (0.75 + 0.25 * np.sin(2 * np.pi * 11 * t)) * np.minimum(1, t / 0.3) * np.clip((d - t) / 1.6, 0, 1)
+add_dyn(pour + 0.6 * crackle(d, 140, 1.3)[:len(pour)], tc + 0.15, 0.018, 0.5 * np.sin(np.linspace(0.3, 2.2, len(pour))))
 
 # --------------------------------------------------------------------- glue: night-air reverb + master
 ir_d = 1.6

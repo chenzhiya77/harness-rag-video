@@ -6,7 +6,7 @@ import React from 'react';
 import {lerp} from '../lib/math';
 import {C, MONO, SANS, SERIF, eio, f1, lerp2, seg, tw, win} from './kit';
 import {BlockKind, DOCS, DocId, HERO_BLOCKS, HERO_CHUNKS, HERO_TO_ROW, ROW_CARD, TREE_DEPTH} from './data';
-import {B, MINIS, PARTICLES, Rect, WIDE, blockRect, blockSeen, docBurst, docXf, explodeU, heroChunk, heroScan, heroXf, pageRect, particleAt, sepU, treeRect} from './model';
+import {B, PARTICLES, Rect, SKIM_Y, WIDE, blockRect, blockSeen, docBurst, docXf, explodeU, heroChunk, heroScan, heroXf, pageRect, particleAt, sepU, treeRect} from './model';
 import {RowCardContent} from './Extract';
 
 export const KIND_C: Record<BlockKind, string> = {H1: C.gold, H2: C.goldL, P: C.lav, T: C.L, I: '#8FC2FF'};
@@ -140,7 +140,7 @@ export const DocFace: React.FC<{id: DocId; w: number; h: number}> = ({id, w, h})
   }
 };
 
-const Badge: React.FC<{w: number; h: number; color: string; text: string}> = ({w, h, color, text}) => (
+export const Badge: React.FC<{w: number; h: number; color: string; text: string}> = ({w, h, color, text}) => (
   <g transform={`translate(${-w / 2 - 10} ${-h / 2 - 12})`}>
     <rect x={0} y={0} width={52} height={24} rx={6} fill={color} />
     <text x={26} y={16.5} fontSize={13} fontWeight={700} fill="#fff" textAnchor="middle" fontFamily={MONO}>{text}</text>
@@ -148,7 +148,7 @@ const Badge: React.FC<{w: number; h: number; color: string; text: string}> = ({w
 );
 
 /** scan → structure overlay → (fades as its chunks stream away) */
-const BurstFX: React.FC<{w: number; h: number; tb: number; t: number}> = ({w, h, tb, t}) => {
+export const BurstFX: React.FC<{w: number; h: number; tb: number; t: number}> = ({w, h, tb, t}) => {
   if (t < tb) return null;
   const sc = seg(t, tb, tb + 0.45);
   const st = seg(t, tb + 0.4, tb + 0.75);
@@ -176,17 +176,36 @@ const BurstFX: React.FC<{w: number; h: number; tb: number; t: number}> = ({w, h,
   );
 };
 
+/** a background page that dims into the night + softens (stays opaque: no see-through pages) */
+export const DimFilter: React.FC<{id: string; dim: number; blur?: number}> = ({id, dim, blur = 1.6}) => (
+  <defs>
+    <filter id={id} x="-8%" y="-8%" width="116%" height="124%" colorInterpolationFilters="sRGB">
+      <feGaussianBlur stdDeviation={(blur * dim).toFixed(2)} />
+      <feComponentTransfer>
+        <feFuncR type="linear" slope={lerp(1, 0.3, dim).toFixed(3)} intercept={(0.012 * dim).toFixed(4)} />
+        <feFuncG type="linear" slope={lerp(1, 0.31, dim).toFixed(3)} intercept={(0.01 * dim).toFixed(4)} />
+        <feFuncB type="linear" slope={lerp(1, 0.42, dim).toFixed(3)} intercept={(0.035 * dim).toFixed(4)} />
+      </feComponentTransfer>
+    </filter>
+  </defs>
+);
+
 const MainDoc: React.FC<{i: number; t: number}> = ({i, t}) => {
   const d = DOCS[i];
   const xf = docXf(i, t);
   if (xf.o <= 0.004) return null;
+  const dim = xf.dim ?? 0;
+  const fid = `c1Dim${i}`;
   return (
     <g transform={`translate(${f1(xf.x)} ${f1(xf.y)}) rotate(${xf.rot.toFixed(2)}) scale(${xf.s.toFixed(4)})`} opacity={xf.o.toFixed(3)}>
-      <rect x={-d.w / 2 + 7} y={-d.h / 2 + 11} width={d.w} height={d.h} rx={8} fill="#05031A" opacity={0.45} />
-      <DocFace id={d.id} w={d.w} h={d.h} />
-      <BurstFX w={d.w} h={d.h} tb={docBurst(i)} t={t} />
-      <Badge w={d.w} h={d.h} color={d.color} text={d.badge} />
-      <text x={0} y={d.h / 2 + 32} textAnchor="middle" fontSize={18} fill={C.lav} fontFamily={SANS}>{d.name}</text>
+      {dim > 0.01 ? <DimFilter id={fid} dim={dim} /> : null}
+      <g filter={dim > 0.01 ? `url(#${fid})` : undefined}>
+        <rect x={-d.w / 2 + 7} y={-d.h / 2 + 11} width={d.w} height={d.h} rx={8} fill="#05031A" opacity={0.45} />
+        <DocFace id={d.id} w={d.w} h={d.h} />
+        <BurstFX w={d.w} h={d.h} tb={docBurst(i)} t={t} />
+        <Badge w={d.w} h={d.h} color={d.color} text={d.badge} />
+        <text x={0} y={d.h / 2 + 32} textAnchor="middle" fontSize={18} fill={C.lav} fontFamily={SANS}>{d.name}</text>
+      </g>
     </g>
   );
 };
@@ -244,7 +263,7 @@ const HeroBlock: React.FC<{b: number; o: number}> = ({b, o}) => {
 const HeroDoc: React.FC<{t: number}> = ({t}) => {
   const h = heroXf(t);
   const d = DOCS[0];
-  const o = h.o * lerp(1, 0.22, seg(t, B.explB, B.explB + 0.8)) * (1 - seg(t, 15.6, 16.4));
+  const o = h.o * (1 - seg(t, B.explB, B.explB + 0.8)); // the emptied page leaves (no see-through husk)
   if (o <= 0.004) return null;
   const sc = heroScan(t);
   const scanO = t > B.scanA && t < B.scanB + 0.3 ? 1 - seg(t, B.scanB, B.scanB + 0.3) : 0;
@@ -280,27 +299,6 @@ export const Docs: React.FC<{t: number}> = ({t}) => {
     <g>
       {DOCS.map((_, i) => (i ? <MainDoc key={i} i={i} t={t} /> : null))}
       <HeroDoc t={t} />
-    </g>
-  );
-};
-
-export const Minis: React.FC<{t: number}> = ({t}) => {
-  if (t < 15 || t > 18.6) return null;
-  return (
-    <g>
-      {MINIS.map((m, i) => {
-        const o = seg(t, m.t0, m.t0 + 0.35) * (1 - seg(t, m.tb + 1.15, m.tb + 1.6));
-        if (o <= 0.004) return null;
-        const {w, h} = sizeOf(m.kind);
-        const d = DOCS.find((dd) => dd.id === m.kind)!;
-        return (
-          <g key={i} transform={`translate(${f1(m.x)} ${f1(m.y)}) rotate(${m.rot.toFixed(1)}) scale(${m.s.toFixed(3)})`} opacity={o.toFixed(3)}>
-            <DocFace id={m.kind} w={w} h={h} />
-            <BurstFX w={w} h={h} tb={m.tb} t={t} />
-            <Badge w={w} h={h} color={d.color} text={d.badge} />
-          </g>
-        );
-      })}
     </g>
   );
 };
@@ -439,7 +437,15 @@ export const Particles: React.FC<{t: number}> = ({t}) => {
         if (!a) return null;
         const w = 30 * p.s;
         const h = 20 * p.s;
-        return <rect key={i} x={f1(a.x - w / 2)} y={f1(a.y - h / 2)} width={f1(w)} height={f1(h)} rx={3} fill={C.gold} opacity={(0.85 * a.o).toFixed(3)} />;
+        return (
+          <g key={i}>
+            {a.skim > 0.02 ? (
+              // skimming the sand: a low streak of kicked-up grains behind it
+              <path d={`M ${f1(a.x - w * 2.4)} ${f1(SKIM_Y + 22)} L ${f1(a.x + w * 0.3)} ${f1(SKIM_Y + 21)}`} stroke="#FFD9A0" strokeWidth={2.2} strokeLinecap="round" opacity={(0.22 * a.skim * a.o).toFixed(3)} />
+            ) : null}
+            <rect x={f1(a.x - w / 2)} y={f1(a.y - h / 2)} width={f1(w)} height={f1(h)} rx={3} fill={C.gold} opacity={(0.85 * a.o).toFixed(3)} />
+          </g>
+        );
       })}
     </g>
   );

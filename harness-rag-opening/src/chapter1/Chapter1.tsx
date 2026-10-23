@@ -12,7 +12,7 @@ import {StoryAt} from '../lib/story';
 import {IngestionStage} from '../stage/IngestionStage';
 import {f1, seg} from './kit';
 import {B, cam, portal} from './model';
-import {Docs, HeroChunks, Minis, Particles, Structure} from './Docs';
+import {Docs, HeroChunks, Particles, Structure} from './Docs';
 import {Flashes, Lamp, LampCone, RowCards, SimLines, Threads, Tokens} from './Extract';
 import {Constellation, Provenance, Ribbons, WikiPage, pageFlyFade} from './Wiki';
 import {Finale} from './Finale';
@@ -92,7 +92,6 @@ const World: React.FC<{t: number}> = ({t}) => {
       <Defs />
       <g transform={`translate(960 540) scale(${c.z.toFixed(5)}) translate(${f1(-c.x)} ${f1(-c.y)})`}>
         <Constellation t={t} />
-        <Minis t={t} />
         <Docs t={t} />
         <Structure t={t} />
         <HeroChunks t={t} />
