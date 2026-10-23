@@ -4,16 +4,19 @@
  *  沙脊 · 驼道: the near dune slides up into frame, the caravan walks the trail toward the cliff
  *  藏经洞: the 莫高窟 cliff (九层楼 in the middle) rises from behind the dunes, sand pouring off its rim;
  *         every page flies into a cave window and the windows light up, the hero page into the tower
+ *  崖顶篝火: up on the rim, right of the tower, the camp where chapter 2 asks and answers (user · fire · duck, the horse
+ *         with its lantern behind); when the pages are housed the last beacon's fire jumps over and lights it
  */
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
 import {clamp, easeInOutSine, easeOutCubic, frac, lerp, rng} from '../lib/math';
 import {C, MONO, SERIF, eio, f1, seg} from './kit';
-import {B, cam} from './model';
+import {B, cam, LAST_RELAY} from './model';
 import {CONST, CONST_TA, FLYERS, MOTE_LEAD, flyStart} from './Wiki';
 import {WIKI_PAGE} from './data';
 import {footAt, g2s, viewOf, w2s} from './ground';
 import {CamelFig, Camelthorn, DriverFig, gust, swayAt} from './Life';
+import {MARKS, markFlameAt} from './Land';
 
 const W = 1920;
 const H = 1080;
@@ -278,6 +281,166 @@ const Tower: React.FC<{lit: number}> = ({lit}) => {
 /** sand pouring off the rim while the cliff rises */
 const CASCADES = [330, 455, 610, 740, 870, 1110, 1240, 1390, 1530, 1610].map((x, i) => ({x, w: 5 + ((i * 37) % 9), L: 50 + ((i * 53) % 70), d: ((i * 29) % 11) - 5}));
 
+// ---------------------------------------------------------------- 崖顶篝火: the campfire on the cliff top
+/** the rim as drawn (CLIFF_D samples cliffTop every 20 px) */
+const rimY = (x: number) => {
+  const u = (x - CL.x0) / 20;
+  const i = Math.floor(u);
+  return lerp(cliffTop(CL.x0 + i * 20), cliffTop(CL.x0 + (i + 1) * 20), u - i);
+};
+/** right of 九层楼, in a dip of the rim between the tower's glow and the first window (~9 px per metre) */
+export const CAMP = {x: 1092, y: rimY(1092) + 0.9, user: 1080, duck: 1104, horse: 1066};
+const SIL = '#0B0926';
+const FIRE_RIM = '#FFB066';
+const DUCK_RIM = '#FFD27A';
+const campFlicker = (t: number) => 0.86 + 0.14 * Math.sin(t * 10.7 + 0.6) * Math.sin(t * 6.1 + 2.3);
+const CAMP_SPARKS = (() => {
+  const r = rng(64);
+  return Array.from({length: 8}, () => ({p: r(), sp: 0.6 + r() * 0.5, dx: (r() - 0.5) * 3, h: 14 + r() * 18}));
+})();
+const CAMP_TONGUES = [
+  {dx: -1.3, h: 4.6, w: 1.5, sp: 9.1, c: '#FF7A32'},
+  {dx: 1.2, h: 5.2, w: 1.6, sp: 11.3, c: '#FF8A3A'},
+  {dx: 0, h: 6.8, w: 1.9, sp: 13.7, c: '#FFB24E'},
+  {dx: -0.2, h: 4.2, w: 1.1, sp: 17.9, c: '#FFE6A8'},
+];
+const CliffCamp: React.FC<{t: number}> = ({t}) => {
+  const ign = LAST_RELAY.b;
+  const g = easeOutCubic(seg(t, ign, ign + 0.5));
+  const flare = t >= ign ? Math.exp(-(t - ign) * 3) * clamp((t - ign) / 0.08) : 0;
+  const f = campFlicker(t);
+  const lit = g * f;
+  const {x: fx, y: fy} = CAMP;
+  const base = (x: number, back = 0) => `translate(${f1(x)} ${f1(rimY(x) + 0.9 - back)})`;
+  const lan = 0.8 + 0.2 * Math.sin(t * 7.3 + 1.1) * Math.sin(t * 4.1);
+  // firelight along the rim
+  const rim: string[] = [];
+  for (let x = fx - 40; x <= fx + 40; x += 4) rim.push(`${f1(x)} ${f1(rimY(x))}`);
+  // smoke thread, leaning downwind (left) like the beacons' smoke
+  const smoke: {x: number; y: number; u: number}[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const u = i / 10;
+    smoke.push({x: fx - 0.5 - 26 * u * u - 2.5 * Math.sin(t * 0.9 + u * 5) * u, y: fy - 7 - 44 * u + 5 * u * u, u});
+  }
+  return (
+    <g>
+      <defs>
+        <radialGradient id="c1CampGlow">
+          <stop offset={0} stopColor="#FFC774" stopOpacity={0.62} />
+          <stop offset={0.35} stopColor="#FF9A48" stopOpacity={0.24} />
+          <stop offset={1} stopColor="#FF7A30" stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id="c1CampCore">
+          <stop offset={0} stopColor="#FFF3C8" stopOpacity={0.95} />
+          <stop offset={0.4} stopColor="#FFB45A" stopOpacity={0.5} />
+          <stop offset={1} stopColor="#FF8A3A" stopOpacity={0} />
+        </radialGradient>
+        <linearGradient id="c1CampRim" x1={fx - 40} y1={0} x2={fx + 40} y2={0} gradientUnits="userSpaceOnUse">
+          <stop offset={0} stopColor={FIRE_RIM} stopOpacity={0} />
+          <stop offset={0.5} stopColor="#FFC27A" stopOpacity={1} />
+          <stop offset={1} stopColor={FIRE_RIM} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      {lit > 0.004 ? <ellipse cx={fx} cy={f1(fy - 6)} rx={70} ry={32} fill="url(#c1CampGlow)" opacity={lit.toFixed(3)} /> : null}
+      {flare > 0.01 ? <circle cx={fx} cy={f1(fy - 4)} r={f1(30 + 40 * flare)} fill="url(#c1CampCore)" opacity={(0.6 * flare).toFixed(3)} /> : null}
+      {lit > 0.004 ? (
+        <g opacity={g.toFixed(3)}>
+          <path d={smoke.map((p, i) => `${i ? 'L' : 'M'} ${f1(p.x)} ${f1(p.y)}`).join(' ')} stroke="#A9B5DA" strokeWidth={1.6} fill="none" strokeLinecap="round" opacity={0.1} />
+          {smoke.slice(1).map((p, i) => (
+            <circle key={i} cx={f1(p.x + 1.5 * Math.sin(t * 1.3 + i))} cy={f1(p.y)} r={f1(1.2 + 4 * p.u)} fill="#AEB9DC" opacity={(0.14 * (1 - p.u) * (1 - p.u) + 0.025).toFixed(3)} />
+          ))}
+        </g>
+      ) : null}
+      {/* the horse behind (facing left), its lantern hung at the saddle */}
+      <g transform={base(CAMP.horse, 1.2)}>
+        <ellipse cx={0} cy={-10.6} rx={8.2} ry={3.1} fill={SIL} />
+        <path d="M -5.2 -13.2 Q -8 -15.6 -10.4 -17 L -11.2 -16.8 L -14.6 -13.9 Q -15.2 -13.1 -14.4 -12.7 L -12 -13.4 L -7.4 -9.4 Z" fill={SIL} />
+        <path d="M -10.4 -17 L -10.2 -18.6 L -11.2 -17 Z" fill={SIL} />
+        <path d="M -5.6 -8.6 L -6 0 M -4 -8.4 L -3.6 0 M 4.2 -8.4 L 4.6 0 M 5.8 -8.6 L 6.4 0" stroke={SIL} strokeWidth={1.15} />
+        <path d="M 7.9 -11.8 Q 9.9 -10.6 9.5 -6.2" stroke={SIL} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+        {lit > 0.004 ? <path d="M 3.6 -13.5 Q 8.4 -13.3 8.2 -9.8" stroke={FIRE_RIM} strokeWidth={0.8} fill="none" opacity={(0.55 * lit).toFixed(3)} /> : null}
+        <circle cx={1.6} cy={-8.6} r={4} fill="url(#c1CampCore)" opacity={(0.4 * lan).toFixed(3)} />
+        <rect x={0.9} y={-9.7} width={1.4} height={2.1} rx={0.4} fill="#FFE2A0" opacity={(0.85 * lan).toFixed(3)} />
+      </g>
+      {/* the user, sitting on the left, facing the fire */}
+      <g transform={base(CAMP.user)}>
+        <path d="M -3.6 0 C -4.2 -2.6 -3.6 -5.4 -1.8 -6.3 C -0.6 -6.7 0.6 -6 1 -4.6 L 3.2 -3.2 Q 4.1 -2.4 3.6 0 Z" fill={SIL} />
+        <circle cx={-0.9} cy={-8.2} r={1.75} fill={SIL} />
+        {lit > 0.004 ? (
+          <g stroke={FIRE_RIM} strokeWidth={0.8} fill="none" opacity={(0.75 * lit).toFixed(3)}>
+            <path d="M -0.6 -6.5 C 0.4 -6.2 0.8 -5.4 1 -4.6 L 3.2 -3.2 Q 4.1 -2.4 3.6 0" />
+            <path d="M -0.2 -9.8 A 1.75 1.75 0 0 1 0.3 -7" />
+          </g>
+        ) : null}
+      </g>
+      {/* the duck, sitting on the right, facing the fire (its yellow catches the light) */}
+      <g transform={base(CAMP.duck)}>
+        <path d="M -3.2 0 C -3.8 -2.2 -2.4 -3.8 0 -3.8 C 2.2 -3.8 3.8 -2.6 4 -1.2 L 4.9 -2.6 L 4.6 0 Z" fill={SIL} />
+        <circle cx={-2.2} cy={-5.2} r={1.7} fill={SIL} />
+        <path d="M -3.7 -5.4 L -5.3 -4.7 L -3.6 -4.2 Z" fill={SIL} />
+        {lit > 0.004 ? (
+          <g stroke={DUCK_RIM} strokeWidth={0.8} fill="none" opacity={(0.8 * lit).toFixed(3)}>
+            <path d="M -3.2 0 C -3.8 -2.2 -2.4 -3.8 -0.6 -3.8" />
+            <path d="M -3.2 -6.5 A 1.7 1.7 0 0 0 -3.6 -4.1" />
+          </g>
+        ) : null}
+      </g>
+      {/* the fire */}
+      <g transform={base(fx)}>
+        <path d="M -3 0.3 L 3 -0.7 M -2.6 -0.8 L 3 0.4" stroke="#2A1A1C" strokeWidth={1.1} strokeLinecap="round" />
+        {lit > 0.004
+          ? CAMP_TONGUES.map((k, i) => {
+              const h = 1.25 * k.h * g * (0.72 + 0.4 * (0.5 + 0.5 * Math.sin(t * k.sp + i * 2.1)) * f);
+              const lean = -0.9 - 0.7 * Math.sin(t * (k.sp * 0.6) + i);
+              return <path key={i} d={`M ${f1(k.dx - k.w)} 0 C ${f1(k.dx - k.w)} ${f1(-h * 0.45)} ${f1(k.dx + lean * 0.4)} ${f1(-h * 0.7)} ${f1(k.dx + lean)} ${f1(-h)} C ${f1(k.dx + lean * 0.3 + k.w * 0.4)} ${f1(-h * 0.62)} ${f1(k.dx + k.w)} ${f1(-h * 0.38)} ${f1(k.dx + k.w)} 0 Z`} fill={k.c} opacity={0.92} />;
+            })
+          : null}
+      </g>
+      {lit > 0.004 ? <circle cx={fx} cy={f1(fy - 4)} r={18} fill="url(#c1CampCore)" opacity={(0.8 * lit).toFixed(3)} /> : null}
+      {lit > 0.004 ? <path d={`M ${rim.join(' L ')}`} stroke="url(#c1CampRim)" strokeWidth={1.3} fill="none" opacity={(0.7 * lit).toFixed(3)} /> : null}
+      {lit > 0.004
+        ? CAMP_SPARKS.map((s, i) => {
+            const ph = frac(t * s.sp + s.p);
+            const o = Math.sin(Math.PI * ph) * (1 - ph * 0.5) * g;
+            return <circle key={i} cx={f1(fx + s.dx - 10 * ph * ph)} cy={f1(fy - 4 - s.h * ph)} r={(0.75 - 0.3 * ph).toFixed(2)} fill="#FFC86E" opacity={clamp(o * 0.9).toFixed(3)} />;
+          })
+        : null}
+    </g>
+  );
+};
+/** the last relay: ⑥'s fire flies forward off the skyline and drops onto the cliff-top camp */
+const LastRelay: React.FC<{t: number}> = ({t}) => {
+  const {a, b} = LAST_RELAY;
+  if (t < a || t > b + 0.3) return null;
+  const A = markFlameAt(t, MARKS.length - 1);
+  const Z = {x: CAMP.x, y: CAMP.y - 4};
+  const dist = Math.hypot(Z.x - A.x, Z.y - A.y);
+  // a high arc: clear of ④ / ⑤ on the skyline, then a steep drop onto the camp
+  const ctl = {x: (A.x + Z.x) / 2 - 20, y: Math.min(A.y, Z.y) - (26 + 0.45 * dist)};
+  const P = (u: number) => ({x: (1 - u) * (1 - u) * A.x + 2 * (1 - u) * u * ctl.x + u * u * Z.x, y: (1 - u) * (1 - u) * A.y + 2 * (1 - u) * u * ctl.y + u * u * Z.y});
+  const u = easeInOutSine(seg(t, a, b));
+  const fade = 1 - seg(t, b, b + 0.3);
+  const head = P(u);
+  const trail: React.ReactNode[] = [];
+  const N = 16;
+  for (let q = 0; q < N; q++) {
+    const qa = Math.max(0, u - 0.34 * (1 - q / N));
+    const qb = Math.max(0, u - 0.34 * (1 - (q + 1) / N));
+    if (qb <= qa) continue;
+    const pa = P(qa);
+    const pb = P(qb);
+    trail.push(<line key={q} x1={f1(pa.x)} y1={f1(pa.y)} x2={f1(pb.x)} y2={f1(pb.y)} stroke="#FFC77A" strokeWidth={(0.6 + 2.2 * (q / N)).toFixed(2)} strokeLinecap="round" opacity={(0.75 * (q / N) * fade).toFixed(3)} />);
+  }
+  // it comes nearer, so the head grows a little on the way
+  return (
+    <g>
+      {trail}
+      <circle cx={f1(head.x)} cy={f1(head.y)} r={f1(lerp(18, 26, u))} fill="url(#c1RelayG)" opacity={(0.95 * fade).toFixed(3)} />
+      <circle cx={f1(head.x)} cy={f1(head.y)} r={f1(lerp(2.6, 3.4, u))} fill="#FFF1C8" opacity={fade.toFixed(3)} />
+    </g>
+  );
+};
+
 // ---------------------------------------------------------------- 沙脊 · 驼道: the near dune, the trail, the caravan
 const RIDGE_Y = (x: number) => 900 + 0.000052 * (x - 1000) ** 2 + 6 * Math.sin(x / 140 + 1);
 const RIDGE_D = (() => {
@@ -484,6 +647,12 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
             <stop offset={0} stopColor="#FFE0A6" stopOpacity={0.9} />
             <stop offset={1} stopColor="#FFC46B" stopOpacity={0} />
           </radialGradient>
+          <radialGradient id="c1RelayG">
+            <stop offset={0} stopColor="#FFE9B0" stopOpacity={1} />
+            <stop offset={0.25} stopColor="#FFB45C" stopOpacity={0.55} />
+            <stop offset={0.6} stopColor="#FF8A3A" stopOpacity={0.14} />
+            <stop offset={1} stopColor="#FF7A30" stopOpacity={0} />
+          </radialGradient>
           <radialGradient id="c1MoteGlowF">
             <stop offset={0} stopColor="#FFDCA0" stopOpacity={0.75} />
             <stop offset={1} stopColor="#FFC46B" stopOpacity={0} />
@@ -524,6 +693,7 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
               <path key={`tr${i}`} d={d.replace(/^M \d+ \d+ L /, 'M ').replace(/ L \d+ \d+ Z$/, '').replace(/ Z$/, '')} stroke="#6A62C4" strokeWidth={1.2} fill="none" opacity={i ? 0.5 : 0.3} />
             ))}
             <path d={CLIFF_D.replace(/^M [^L]+L 150 905 /, 'M 150 905 ').replace(/ L 1800 \d+ Z$/, '')} fill="none" stroke="#7068CC" strokeWidth={1.6} opacity={0.65} />
+            <CliffCamp t={t} />
             {pour > 0.004
               ? CASCADES.map((k, i) => {
                   const y0 = cliffTop(k.x);
@@ -554,6 +724,7 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
         ) : null}
         <PageMotes t={t} />
         {flyers}
+        <LastRelay t={t} />
         {titleO > 0.004 ? (
           <g opacity={titleO.toFixed(3)} transform={`translate(0 ${f1((1 - titleO) * 16)})`}>
             <text x={960} y={318} fontSize={58} fontWeight={700} fill={C.cream} textAnchor="middle" letterSpacing="0.06em" fontFamily={SERIF}>把知识，安放到可以被找到的地方。</text>

@@ -31,6 +31,9 @@ export const B = {
 export const STEP_AT = [2.2, B.s1End, B.s2End, B.s3End, B.s4End];
 export const RELAY = {lead: 0.2, arrive: 0.45};
 export const igniteAt = (step: number) => STEP_AT[step] + RELAY.arrive;
+/** 最后一跳: once the last pages are housed (≈62.4 s), the last beacon (⑥ Wiki) hands its fire to the campfire on the
+ *  cliff top (Finale `CliffCamp`) — 入库完成，可以提问了. Same flight time as the other relays (lead + arrive). */
+export const LAST_RELAY = {a: 62.4, b: 62.4 + RELAY.lead + RELAY.arrive};
 /** the provenance moment ends here */
 export const PROV_END = B.s5End - 0.6;
 

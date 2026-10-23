@@ -1,12 +1,12 @@
 // Chapter 1 animatic: export every audible beat (seconds) → out/events_ch1.json, consumed by scripts/sfx_ch1.py.
 import fs from 'node:fs';
-import {B, cam, CAM_KEYS, blockSeen, docBurst, GDOCS, gdocScreen, PARTICLES, tokEmerge, mergeWindow, entityTimes, RUN_TIMES, rowShown, lampState, heroXf, STEP_AT, RELAY, igniteAt, YUMEN_FLASH} from '../src/chapter1/model';
+import {B, cam, CAM_KEYS, blockSeen, docBurst, GDOCS, gdocScreen, PARTICLES, tokEmerge, mergeWindow, entityTimes, RUN_TIMES, rowShown, lampState, heroXf, STEP_AT, RELAY, igniteAt, YUMEN_FLASH, LAST_RELAY} from '../src/chapter1/model';
 import {HERO_BLOCKS, HERO_CHUNKS, HERO_TO_ROW, TOKENS, ENTITIES, WIKI_RUNS, WIKI_RELATED, rowX, RING, tokType, DOCS, entityOf} from '../src/chapter1/data';
 import {CONST, CONST_TA, FLYERS, MOTE_LEAD, flyStart} from '../src/chapter1/Wiki';
 import {MARKS, landView} from '../src/chapter1/Land';
 import {CARAVAN_WIN, RIPPLE_AT, gust} from '../src/chapter1/Life';
 import {kP} from '../src/chapter1/ground';
-import {WINDOWS, ASSIGN} from '../src/chapter1/Finale';
+import {WINDOWS, ASSIGN, CAMP} from '../src/chapter1/Finale';
 
 const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 const pan = (sx: number) => clamp1((sx / 1920) * 2 - 1);
@@ -65,6 +65,8 @@ const ev = {
   rowShownCheck: r3(rowShown(0, 19.6)),
   // 烽燧 relay: the fire leaves beacon i and lights beacon i+1 (screen pan of each end)
   relays: STEP_AT.map((s, i) => ({a: r3(s - RELAY.lead), b: r3(igniteAt(i)), p0: r3(markPan(i, s - RELAY.lead)), p1: r3(markPan(i + 1, igniteAt(i)))})),
+  // 最后一跳: ⑥ hands its fire to the campfire on the cliff top
+  lastRelay: {a: r3(LAST_RELAY.a), b: r3(LAST_RELAY.b), p0: r3(markPan(MARKS.length - 1, LAST_RELAY.a)), p1: r3(pan(CAMP.x))},
   gustPath: Array.from({length: Math.ceil(B.dur / 0.05) + 1}, (_, j) => [r3(j * 0.05), r3(gust(j * 0.05))]),
   caravan: [...CARAVAN_WIN, [59.45, 60.3, 64.2, 65]],
   yumen: YUMEN_FLASH.map((tf) => ({t: r3(tf), pan: r3(markPan(0, tf))})),

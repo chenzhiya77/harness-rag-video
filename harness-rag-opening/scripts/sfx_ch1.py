@@ -447,7 +447,23 @@ t = tt(d)
 pour = band(noise(d), 1400, 7500) * (0.75 + 0.25 * np.sin(2 * np.pi * 11 * t)) * np.minimum(1, t / 0.3) * np.clip((d - t) / 1.6, 0, 1)
 add_dyn(pour + 0.6 * crackle(d, 140, 1.3)[:len(pour)], tc + 0.15, 0.018, 0.5 * np.sin(np.linspace(0.3, 2.2, len(pour))))
 
-# --------------------------------------------------------------------- glue: night-air reverb + master
+# --------------------------------------------------------------------- 最后一跳: ⑥'s fire drops onto the cliff-top campfire
+# Own random stream and its own bus (Lc / Rc), so every other sound — and the master gain — stays exactly as before.
+L0, R0, rs0 = L, R, rs
+L, R, rs = np.zeros(N), np.zeros(N), np.random.default_rng(64)
+r = ev['lastRelay']
+d = r['b'] - r['a'] + 0.3
+sw = whoosh(d, lo=(300, 900), hi=(1500, 6000), peak=0.75, sharp=6)
+fl = band(noise(d), 250, 1400) * np.sin(np.pi * np.clip(tt(d) / d, 0, 1))
+add_dyn(sw + 0.5 * fl + 0.5 * crackle(d, int(d * 34))[:len(sw)], r['a'], 0.03, pan_ramp(len(sw), r['p0'], r['p1']))
+add(thud(130, 62, 0.6, 0.16), r['b'], 0.028, r['p1'])  # a small fire: a soft catch, not a beacon's boom
+t = tt(0.9)
+add(band(noise(0.9), 300, 2400) * np.minimum(1, t / 0.03) * np.exp(-t / 0.25), r['b'], 0.03, r['p1'])
+dc = DUR - r['b']  # then it keeps crackling to the end (chapter 2 opens on the same fire)
+add(crackle(dc, int(dc * 30), 1.0)[:int(dc * SR)] * np.minimum(1, tt(dc) / 0.15), r['b'] + 0.05, 0.045, r['p1'])
+Lc, Rc = L, R
+L, R, rs = L0, R0, rs0
+
 ir_d = 1.6
 irt = tt(ir_d)
 ir = rs.standard_normal(len(irt)) * np.exp(-irt / 0.45)
@@ -463,8 +479,10 @@ def conv(x):
 
 mix = np.stack([L + 0.28 * conv(L), R + 0.28 * conv(R)], 1)
 ts = np.arange(N) / SR
-mix *= (np.clip(ts / 0.25, 0, 1) * np.clip((DUR - ts) / 0.9, 0, 1))[:, None]
-rms = np.sqrt(np.mean(mix ** 2))
+fade = (np.clip(ts / 0.25, 0, 1) * np.clip((DUR - ts) / 0.9, 0, 1))[:, None]
+mix *= fade
+rms = np.sqrt(np.mean(mix ** 2))  # level set without the last relay, so the rest of the track is unchanged
+mix = mix + np.stack([Lc + 0.28 * conv(Lc), Rc + 0.28 * conv(Rc)], 1) * fade
 TARGET = float(__import__('os').environ.get('RMS', '0.08'))
 mix = mix * (TARGET / rms)
 mix = np.tanh(mix / 0.95) * 0.95

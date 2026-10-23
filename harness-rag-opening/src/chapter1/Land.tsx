@@ -368,6 +368,13 @@ const Landmarks: React.FC<{v: View; t: number}> = ({v, t}) => (
 
 /** 烽火传信: at each step change the fire runs along the skyline from the lit landmark to the next beacon */
 const flameY = (m: Mark) => (m.kind === 'pass' ? -m.hill - 860 : -m.hill - TOWER.h - 90);
+/** screen position of landmark i's flame at time t (Finale's last relay leaves ⑥ from here) */
+export const markFlameAt = (t: number, i: number) => {
+  const v = landView(t);
+  const m = MARKS[i];
+  const k = kP(v, m.p);
+  return {x: sxOf(v, m.X, k), y: syOf(v, k) + flameY(m) * k};
+};
 const RelayFire: React.FC<{v: View; t: number}> = ({v, t}) => {
   const els: React.ReactNode[] = [];
   STEP_AT.forEach((at, i) => {
