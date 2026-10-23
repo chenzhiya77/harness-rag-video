@@ -190,8 +190,26 @@
 
 - [x] 目标 1 设计稿 + 推送 ✅ ch2_design：头部状态改成「0–6 s 和 58–68 s 只有节拍」；§1 时长 68 s，角色改成崖顶侧面对坐、问题飞进小黄鸭脑内，加首尾和回答句；§2 加答案珠、琥珀小珠 ①②、崖顶篝火；§3 新加「首尾接第一章：一个回文」（回文路线 + 开头埋下 / 结尾收回 7 条）；§4 0–6 s 拆成 5 拍，58–66 s 换成 58–68 s 的 10 拍；§5 加「回程：三扇圆窗」；
   新加 §6.5 崖顶篝火（侧面对坐、2.5D 分层、破水不是开口、片头营地不挪）；§6.3 和 §8 F8w 的篝火改指崖顶；§7 声音；§10 第 21、22 轮；§11 勾掉 2 条，加第一章小改和 0–6 / 58–68 s 关键帧两条；§12 写明第一章 v2 在哪个仓库
-- [ ] 目标 2 第一章 v2 小改（等源码）
+- [ ] 目标 2 第一章 v2 小改 → 源码 ZIP 到了，挪到下一节做；改推到本仓库，不推 Beifeng
 - [ ] 目标 3 关键帧
+
+## 第一章 v2 并进正式仓库 + 崖顶篝火（用户传来 v2 源码 ZIP：「更新完 v2 部分的内容后，推送到当前正式的仓库」，2026-10-23）
+
+用户把 `harness-rag-Beifeng` 的源码 ZIP 传上来了。改完推到本仓库（harness-rag-video），不推 Beifeng。本仓库的 `harness-rag-opening/` 现在还是第一章 v0。
+
+1. 并入 v2：`src/chapter1/`（9 个文件有改动，新增 Life.tsx、ground.ts）、`src/stage/IngestionStage.tsx`、`scripts/events*.ts`、`scripts/sfx*.py`、`harness-rag-opening/README.md` 用 v2 的；`Root.tsx`、`remotion.config.ts`、`webpack-override.mjs`、`.gitignore` 留本仓库的（有第二章预演 Ch2Previz 和 three 别名）；`render.mjs` 加上 v2 的超时；`stills.mjs` 两种用法合成一个（`FRAMES=` 按帧号，给第二章预演用；参数给故事时间，给第一章用）。核对：Chapter1 / OpeningDesert 静帧和 ZIP 原版逐像素一致，Ch2Previz 照样能渲
+2. 崖顶篝火：`Finale.tsx` 崖顶、九层楼右上方加一小堆篝火，跟着崖一起升起来；最后一座烽燧的传火再跳一次，飞上崖顶把它点着（「入库完成，可以提问了」）；`events_ch1.ts` / `sfx_ch1.py` 加点火声
+3. 核对：58–64 s 静帧 + 末帧（= 第二章首帧）；结尾短片发给用户看，不进仓库
+4. 音频：`public/sfx_ch1.wav`（v2 是 64 s，仓库里还是 v0 的 66 s）和 `sfx_desert.wav`（v2 加了烽燧声）是二进制，GitHub 连接只能推文本。在沙盒里重新生成，先和 ZIP 里的比对，再发给用户，从 GitHub 网页传到 `harness-rag-opening/public/`
+5. 文档 + 推送：`harness-rag-opening/README.md`（v2 + 篝火）、根 README、ch2_design §3 / §11（勾掉第一章小改）/ §12（第一章 v2 改成在本仓库）；勾掉上一节目标 2
+
+### 进度
+
+- [ ] 目标 1 并入 v2
+- [ ] 目标 2 崖顶篝火
+- [ ] 目标 3 核对
+- [ ] 目标 4 音频
+- [ ] 目标 5 文档 + 推送
 
 ## 沙盒重置后怎么恢复
 
