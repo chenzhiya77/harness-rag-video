@@ -23,8 +23,8 @@ import {
 import {DUCK, HORSE} from './data';
 import {MascotAssets, Pt} from './types';
 
-const MIN = [-700, -1500];
-const SIZE = [3000, 2500];
+const MIN = [-1250, -1500];
+const SIZE = [3550, 2500];
 const SS = 1.5;
 const K = SS / HORSE.pxu;
 const WIDTH = Math.round(SIZE[0] * DUCK.kd * K);

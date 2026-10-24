@@ -284,7 +284,7 @@ export const tailMapper = (
     const s = u * rd[0] + v * rd[1];
     const n = u * rm[0] + v * rm[1];
     const q = spine.forward(s, n);
-    return [target[0] + q[0] * scale, target[1] + q[1] * scale];
+    return [(target[0] + q[0]) * scale, (target[1] + q[1]) * scale];
   };
 };
 
