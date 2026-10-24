@@ -289,8 +289,9 @@ const rimY = (x: number) => {
   return lerp(cliffTop(CL.x0 + i * 20), cliffTop(CL.x0 + (i + 1) * 20), u - i);
 };
 /** right of 九层楼, in a dip of the rim between the tower's glow and the first window (~9 px per metre) */
-/** over-the-shoulder layout (Ch2 §6.5): the user's back at the rim, the fire, the duck facing out behind it, the horse side-on behind the duck */
-export const CAMP = {x: 1092, y: rimY(1092) + 0.9, user: 1083, duck: 1099, horse: 1109};
+/** over-the-shoulder layout (Ch2 §6.5, round 24): the user's back at the rim right of the fire, the duck left of it facing out,
+ *  the horse side-on behind the duck with its head to the right (toward the fire) — same left / right as the Ch2 campfire frames */
+export const CAMP = {x: 1092, y: rimY(1092) + 0.9, user: 1101, duck: 1085, horse: 1075};
 const SIL = '#0B0926';
 const FIRE_RIM = '#FFB066';
 const DUCK_LIT = '#E9A54C';
@@ -353,8 +354,9 @@ const CliffCamp: React.FC<{t: number}> = ({t}) => {
           ))}
         </g>
       ) : null}
-      {/* the horse, side-on behind the duck (blocky, head to the left), its lantern hung at the near side of the saddle */}
+      {/* the horse, side-on behind the duck (blocky, head to the right, toward the fire), its lantern hung at the front of the saddle */}
       <g transform={base(CAMP.horse, 1.6)}>
+        <g transform="scale(-1 1)">
         <path d="M -5.6 -6.4 L -5.6 0 M -4 -6.4 L -4.1 0 M 3.8 -6.4 L 3.8 0 M 5.4 -6.4 L 5.5 0" stroke={SIL} strokeWidth={1.2} />
         <rect x={-6.6} y={-12} width={13.4} height={5.9} rx={0.6} fill={SIL} />
         <path d="M -6.6 -11.6 L -8.4 -16.4 L -5.4 -17.2 L -3.8 -11.6 Z" fill={SIL} />
@@ -367,25 +369,26 @@ const CliffCamp: React.FC<{t: number}> = ({t}) => {
             <path d="M -5.6 -6 L -5.6 -0.4" />
           </g>
         ) : null}
+        </g>
         <circle cx={1.2} cy={-8.8} r={4} fill="url(#c1CampCore)" opacity={(0.4 * lan).toFixed(3)} />
         <rect x={0.5} y={-9.9} width={1.4} height={2.1} rx={0.4} fill="#FFE2A0" opacity={(0.85 * lan).toFixed(3)} />
       </g>
-      {/* the duck, sitting across the fire and facing out (front lit by the fire), cowboy hat on */}
+      {/* the duck, sitting across the fire and facing out (lit from the fire on its right), cowboy hat on */}
       <g transform={base(CAMP.duck, 0.8)}>
         <rect x={-2.2} y={-5} width={4.4} height={5} rx={0.5} fill={SIL} />
         {lit > 0.004 ? (
           <g opacity={lit.toFixed(3)}>
             <rect x={-2.2} y={-5} width={4.4} height={5} rx={0.5} fill={DUCK_LIT} opacity={0.6} />
             <rect x={-0.9} y={-3.2} width={1.8} height={0.7} rx={0.3} fill="#FF8A3A" opacity={0.8} />
-            <path d="M -2.2 -4.6 L -2.2 -0.3" stroke="#FFD27A" strokeWidth={0.6} opacity={0.7} />
+            <path d="M 2.2 -4.6 L 2.2 -0.3" stroke="#FFD27A" strokeWidth={0.6} opacity={0.7} />
           </g>
         ) : null}
         <path d="M -3.5 -5.1 Q 0 -4.3 3.5 -5.1 L 3.1 -5.8 Q 0 -5.2 -3.1 -5.8 Z" fill={HAT} />
         <path d="M -1.6 -5.6 L -1.4 -7.3 Q 0 -7.9 1.4 -7.3 L 1.6 -5.6 Z" fill={HAT} />
-        {lit > 0.004 ? <path d="M -3.4 -5.15 Q -1.8 -4.75 0 -4.65" stroke={FIRE_RIM} strokeWidth={0.5} fill="none" opacity={(0.6 * lit).toFixed(3)} /> : null}
+        {lit > 0.004 ? <path d="M 3.4 -5.15 Q 1.8 -4.75 0 -4.65" stroke={FIRE_RIM} strokeWidth={0.5} fill="none" opacity={(0.6 * lit).toFixed(3)} /> : null}
       </g>
-      {/* the user, seen from behind: sitting on the rim with the fire ahead (hooded box head, square shoulders) */}
-      <g transform={base(CAMP.user)}>
+      {/* the user, seen from behind: sitting on the rim right of the fire (hooded box head, square shoulders; rim light on the left) */}
+      <g transform={`${base(CAMP.user)} scale(-1 1)`}>
         <path d="M -3 0 L -2.8 -4.4 Q -2.7 -5.3 -1.8 -5.4 L 1.8 -5.4 Q 2.7 -5.3 2.8 -4.4 L 3 0 Z" fill={SIL} />
         <rect x={-1.6} y={-8.5} width={3.2} height={3.4} rx={1} fill={SIL} />
         {lit > 0.004 ? (
