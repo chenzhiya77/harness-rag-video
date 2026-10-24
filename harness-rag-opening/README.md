@@ -188,7 +188,7 @@ python3 scripts/desert_sky.py                          # 重新生成星空底�
 | 天空星图 | `Wiki.tsx`（`Constellation`，`CONST` / `CONST_TA`）+ `Finale.tsx`（`PageMotes`） | 36 页知识在天上排成星图，每颗星都是从沙里升起的一粒光 |
 | 近景沙丘 | `Land.tsx`（`NearDunes`） | 收尾拉远时前景滚入三层沙丘，给出纵深 |
 | 莫高窟 · 九层楼 | `Finale.tsx`（`Tower` / `WINDOWS` / `ASSIGN`） | 崖壁从沙中升起：栈道、九层楼、30 个窟窗，主页面落进九层楼的门 |
-| 崖顶篝火 + 最后一跳 | `Finale.tsx`（`CliffCamp` / `CAMP` / `LastRelay`），`model.ts`（`LAST_RELAY`），`Land.tsx`（`markFlameAt`） | 九层楼右上方崖沿的小凹处，侧面对坐的小剪影：用户在左、篝火居中、小黄鸭在右，马和马灯在身后，跟着崖一起升起。⑥ Wiki 烽燧的火 62.4 s 起飞，弧线越过 ④ ⑤，63.05 s 落到崖顶把篝火点着。第二章从这里推上崖顶提问，最后也退回这里（`../docs/ch2_design.md` §3、§6.5） |
+| 崖顶篝火 + 最后一跳 | `Finale.tsx`（`CliffCamp` / `CAMP` / `LastRelay`），`model.ts`（`LAST_RELAY`），`Land.tsx`（`markFlameAt`） | 九层楼右上方崖沿的小凹处，营地小剪影按第二章的过肩对坐摆（第 24 轮）：用户背影坐在崖沿、篝火、戴帽小黄鸭在火对面正面朝外（脸被火照亮）、方块马侧身站在它身后、头朝左，马灯挂在鞍边，跟着崖一起升起。⑥ Wiki 烽燧的火 62.4 s 起飞，弧线越过 ④ ⑤，63.05 s 落到崖顶把篝火点着。第二章从这里推上崖顶提问，最后也退回这里（`../docs/ch2_design.md` §3、§6.5） |
 
 - 所有节拍都在 `src/chapter1/model.ts` 的 `B` 里（秒），改节奏只改这里；画面、HUD、音效都读同一份时间。
 - 粗分镜用 **30fps** 渲染（代码全部按秒计算，正式版把 `FPS_CH` 改成 60 即可）。

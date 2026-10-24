@@ -289,10 +289,12 @@ const rimY = (x: number) => {
   return lerp(cliffTop(CL.x0 + i * 20), cliffTop(CL.x0 + (i + 1) * 20), u - i);
 };
 /** right of 九层楼, in a dip of the rim between the tower's glow and the first window (~9 px per metre) */
-export const CAMP = {x: 1092, y: rimY(1092) + 0.9, user: 1080, duck: 1104, horse: 1066};
+/** over-the-shoulder layout (Ch2 §6.5): the user's back at the rim, the fire, the duck facing out behind it, the horse side-on behind the duck */
+export const CAMP = {x: 1092, y: rimY(1092) + 0.9, user: 1083, duck: 1099, horse: 1109};
 const SIL = '#0B0926';
 const FIRE_RIM = '#FFB066';
-const DUCK_RIM = '#FFD27A';
+const DUCK_LIT = '#E9A54C';
+const HAT = '#140E22';
 const campFlicker = (t: number) => 0.86 + 0.14 * Math.sin(t * 10.7 + 0.6) * Math.sin(t * 6.1 + 2.3);
 const CAMP_SPARKS = (() => {
   const r = rng(64);
@@ -351,37 +353,45 @@ const CliffCamp: React.FC<{t: number}> = ({t}) => {
           ))}
         </g>
       ) : null}
-      {/* the horse behind (facing left), its lantern hung at the saddle */}
-      <g transform={base(CAMP.horse, 1.2)}>
-        <ellipse cx={0} cy={-10.6} rx={8.2} ry={3.1} fill={SIL} />
-        <path d="M -5.2 -13.2 Q -8 -15.6 -10.4 -17 L -11.2 -16.8 L -14.6 -13.9 Q -15.2 -13.1 -14.4 -12.7 L -12 -13.4 L -7.4 -9.4 Z" fill={SIL} />
-        <path d="M -10.4 -17 L -10.2 -18.6 L -11.2 -17 Z" fill={SIL} />
-        <path d="M -5.6 -8.6 L -6 0 M -4 -8.4 L -3.6 0 M 4.2 -8.4 L 4.6 0 M 5.8 -8.6 L 6.4 0" stroke={SIL} strokeWidth={1.15} />
-        <path d="M 7.9 -11.8 Q 9.9 -10.6 9.5 -6.2" stroke={SIL} strokeWidth={1.2} fill="none" strokeLinecap="round" />
-        {lit > 0.004 ? <path d="M 3.6 -13.5 Q 8.4 -13.3 8.2 -9.8" stroke={FIRE_RIM} strokeWidth={0.8} fill="none" opacity={(0.55 * lit).toFixed(3)} /> : null}
-        <circle cx={1.6} cy={-8.6} r={4} fill="url(#c1CampCore)" opacity={(0.4 * lan).toFixed(3)} />
-        <rect x={0.9} y={-9.7} width={1.4} height={2.1} rx={0.4} fill="#FFE2A0" opacity={(0.85 * lan).toFixed(3)} />
-      </g>
-      {/* the user, sitting on the left, facing the fire */}
-      <g transform={base(CAMP.user)}>
-        <path d="M -3.6 0 C -4.2 -2.6 -3.6 -5.4 -1.8 -6.3 C -0.6 -6.7 0.6 -6 1 -4.6 L 3.2 -3.2 Q 4.1 -2.4 3.6 0 Z" fill={SIL} />
-        <circle cx={-0.9} cy={-8.2} r={1.75} fill={SIL} />
+      {/* the horse, side-on behind the duck (blocky, head to the left), its lantern hung at the near side of the saddle */}
+      <g transform={base(CAMP.horse, 1.6)}>
+        <path d="M -5.6 -6.4 L -5.6 0 M -4 -6.4 L -4.1 0 M 3.8 -6.4 L 3.8 0 M 5.4 -6.4 L 5.5 0" stroke={SIL} strokeWidth={1.2} />
+        <rect x={-6.6} y={-12} width={13.4} height={5.9} rx={0.6} fill={SIL} />
+        <path d="M -6.6 -11.6 L -8.4 -16.4 L -5.4 -17.2 L -3.8 -11.6 Z" fill={SIL} />
+        <path d="M -5.6 -18.6 L -12.2 -16.9 L -12.6 -14.7 L -7.8 -14 Z" fill={SIL} />
+        <path d="M -6.4 -18.4 L -6.6 -19.8 L -5.6 -19.9 L -5.5 -18.6 Z" fill={SIL} />
+        <path d="M 6.8 -11.7 L 8.3 -11.2 L 8.5 -6.9 L 7.3 -6.7 Z" fill={SIL} />
         {lit > 0.004 ? (
-          <g stroke={FIRE_RIM} strokeWidth={0.8} fill="none" opacity={(0.75 * lit).toFixed(3)}>
-            <path d="M -0.6 -6.5 C 0.4 -6.2 0.8 -5.4 1 -4.6 L 3.2 -3.2 Q 4.1 -2.4 3.6 0" />
-            <path d="M -0.2 -9.8 A 1.75 1.75 0 0 1 0.3 -7" />
+          <g stroke={FIRE_RIM} strokeWidth={0.75} fill="none" strokeLinecap="round" opacity={(0.5 * lit).toFixed(3)}>
+            <path d="M -12.5 -14.8 L -7.8 -14.1 L -6.6 -11.6 L -6.6 -6.4" />
+            <path d="M -5.6 -6 L -5.6 -0.4" />
           </g>
         ) : null}
+        <circle cx={1.2} cy={-8.8} r={4} fill="url(#c1CampCore)" opacity={(0.4 * lan).toFixed(3)} />
+        <rect x={0.5} y={-9.9} width={1.4} height={2.1} rx={0.4} fill="#FFE2A0" opacity={(0.85 * lan).toFixed(3)} />
       </g>
-      {/* the duck, sitting on the right, facing the fire (its yellow catches the light) */}
-      <g transform={base(CAMP.duck)}>
-        <path d="M -3.2 0 C -3.8 -2.2 -2.4 -3.8 0 -3.8 C 2.2 -3.8 3.8 -2.6 4 -1.2 L 4.9 -2.6 L 4.6 0 Z" fill={SIL} />
-        <circle cx={-2.2} cy={-5.2} r={1.7} fill={SIL} />
-        <path d="M -3.7 -5.4 L -5.3 -4.7 L -3.6 -4.2 Z" fill={SIL} />
+      {/* the duck, sitting across the fire and facing out (front lit by the fire), cowboy hat on */}
+      <g transform={base(CAMP.duck, 0.8)}>
+        <rect x={-2.2} y={-5} width={4.4} height={5} rx={0.5} fill={SIL} />
         {lit > 0.004 ? (
-          <g stroke={DUCK_RIM} strokeWidth={0.8} fill="none" opacity={(0.8 * lit).toFixed(3)}>
-            <path d="M -3.2 0 C -3.8 -2.2 -2.4 -3.8 -0.6 -3.8" />
-            <path d="M -3.2 -6.5 A 1.7 1.7 0 0 0 -3.6 -4.1" />
+          <g opacity={lit.toFixed(3)}>
+            <rect x={-2.2} y={-5} width={4.4} height={5} rx={0.5} fill={DUCK_LIT} opacity={0.6} />
+            <rect x={-0.9} y={-3.2} width={1.8} height={0.7} rx={0.3} fill="#FF8A3A" opacity={0.8} />
+            <path d="M -2.2 -4.6 L -2.2 -0.3" stroke="#FFD27A" strokeWidth={0.6} opacity={0.7} />
+          </g>
+        ) : null}
+        <path d="M -3.5 -5.1 Q 0 -4.3 3.5 -5.1 L 3.1 -5.8 Q 0 -5.2 -3.1 -5.8 Z" fill={HAT} />
+        <path d="M -1.6 -5.6 L -1.4 -7.3 Q 0 -7.9 1.4 -7.3 L 1.6 -5.6 Z" fill={HAT} />
+        {lit > 0.004 ? <path d="M -3.4 -5.15 Q -1.8 -4.75 0 -4.65" stroke={FIRE_RIM} strokeWidth={0.5} fill="none" opacity={(0.6 * lit).toFixed(3)} /> : null}
+      </g>
+      {/* the user, seen from behind: sitting on the rim with the fire ahead (hooded box head, square shoulders) */}
+      <g transform={base(CAMP.user)}>
+        <path d="M -3 0 L -2.8 -4.4 Q -2.7 -5.3 -1.8 -5.4 L 1.8 -5.4 Q 2.7 -5.3 2.8 -4.4 L 3 0 Z" fill={SIL} />
+        <rect x={-1.6} y={-8.5} width={3.2} height={3.4} rx={1} fill={SIL} />
+        {lit > 0.004 ? (
+          <g stroke={FIRE_RIM} strokeWidth={0.7} fill="none" opacity={(0.75 * lit).toFixed(3)}>
+            <path d="M 1.8 -5.4 Q 2.7 -5.3 2.8 -4.4 L 3 0" />
+            <path d="M 0.5 -8.5 Q 1.6 -8.5 1.6 -7.4 L 1.6 -5.6" />
           </g>
         ) : null}
       </g>
