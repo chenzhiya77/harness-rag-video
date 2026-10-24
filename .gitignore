@@ -14,6 +14,8 @@ node_modules
 !/ch2_concept/out/old/
 /ch2_concept/out9/*
 !/ch2_concept/out9/ch2_*
+/ch2_concept/out24/*
+!/ch2_concept/out24/ch2_*
 
 # caches (脚本会自动重建)
 __pycache__/
