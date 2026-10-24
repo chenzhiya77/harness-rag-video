@@ -278,6 +278,10 @@ const Tower: React.FC<{lit: number}> = ({lit}) => {
     </g>
   );
 };
+/** chapter 2 opens and closes on this frame: its bookend can swap the closing title (undefined = chapter 1's, null = none) */
+export type FinaleTitleText = {main: string; sub: string} | null | undefined;
+export const FinaleTitle = React.createContext<FinaleTitleText>(undefined);
+const CH1_TITLE = {main: '把知识，安放到可以被找到的地方。', sub: 'CHAPTER 01 · 入库流程'};
 /** sand pouring off the rim while the cliff rises */
 const CASCADES = [330, 455, 610, 740, 870, 1110, 1240, 1390, 1530, 1610].map((x, i) => ({x, w: 5 + ((i * 37) % 9), L: 50 + ((i * 53) % 70), d: ((i * 29) % 11) - 5}));
 
@@ -586,6 +590,8 @@ export const ASSIGN = (() => {
 })();
 
 export const Finale: React.FC<{t: number}> = ({t}) => {
+  const titleCtx = React.useContext(FinaleTitle);
+  const title = titleCtx === undefined ? CH1_TITLE : titleCtx;
   if (t < B.outA - 0.2) return null;
   const c = cam(t);
   const rise = easeOutCubic(seg(t, B.caveA - 0.3, B.caveA + 1.1));
@@ -738,10 +744,10 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
         <PageMotes t={t} />
         {flyers}
         <LastRelay t={t} />
-        {titleO > 0.004 ? (
+        {titleO > 0.004 && title ? (
           <g opacity={titleO.toFixed(3)} transform={`translate(0 ${f1((1 - titleO) * 16)})`}>
-            <text x={960} y={318} fontSize={58} fontWeight={700} fill={C.cream} textAnchor="middle" letterSpacing="0.06em" fontFamily={SERIF}>把知识，安放到可以被找到的地方。</text>
-            <text x={960} y={382} fontSize={18} fill={C.gold} textAnchor="middle" letterSpacing="0.42em" fontFamily={MONO}>CHAPTER 01 · 入库流程</text>
+            <text x={960} y={318} fontSize={58} fontWeight={700} fill={C.cream} textAnchor="middle" letterSpacing="0.06em" fontFamily={SERIF}>{title.main}</text>
+            <text x={960} y={382} fontSize={18} fill={C.gold} textAnchor="middle" letterSpacing="0.42em" fontFamily={MONO}>{title.sub}</text>
           </g>
         ) : null}
       </svg>
