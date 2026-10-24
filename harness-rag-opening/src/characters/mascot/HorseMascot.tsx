@@ -165,8 +165,9 @@ const neckSource = (assets: MascotAssets, frame: MotionFrame) => {
   return source;
 };
 
-const renderHorse = (canvas: HTMLCanvasElement, assets: MascotAssets, T: number) => {
-  const frame = sampleMotion(T);
+/** eyeT: story time for the eye only (defaults to T); pose: a fixed motion frame instead of sampleMotion(T). Both only for stills */
+const renderHorse = (canvas: HTMLCanvasElement, assets: MascotAssets, T: number, eyeT = T, pose?: MotionFrame) => {
+  const frame = pose ?? sampleMotion(T);
   const body = fromMat3(frame.body);
   const ctx = context2d(canvas);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -241,7 +242,7 @@ const renderHorse = (canvas: HTMLCanvasElement, assets: MascotAssets, T: number)
   );
   bctx.drawImage(assets.images['horse_head_hair.png'], 0, 0);
   bctx.restore();
-  drawImage(bctx, assets.images[horseEyeFile(T)], headM);
+  drawImage(bctx, assets.images[horseEyeFile(eyeT)], headM);
 
   const frontM = multiply(body, FRAME);
   drawImage(bctx, assets.images['horse_body_static.png'], frontM);
@@ -273,8 +274,8 @@ const renderHorse = (canvas: HTMLCanvasElement, assets: MascotAssets, T: number)
   drawLeg(ctx, assets, 'LF', frame);
 };
 
-export const HorseMascot: React.FC<{T: number}> = ({T}) => {
-  const ref = useMascotCanvas((canvas, assets) => renderHorse(canvas, assets, T), [T]);
+export const HorseMascot: React.FC<{T: number; eyeT?: number; pose?: MotionFrame}> = ({T, eyeT = T, pose}) => {
+  const ref = useMascotCanvas((canvas, assets) => renderHorse(canvas, assets, T, eyeT, pose), [T, eyeT, pose]);
   const left = (ORIGIN[0] + canvasOffsetX(T)) / HORSE.pxu;
   const top = HORSE.groundV + (ORIGIN[1] - HORSE.ground) / HORSE.pxu;
   return (
