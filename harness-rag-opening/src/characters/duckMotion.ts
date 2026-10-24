@@ -6,12 +6,10 @@
  */
 import {clamp, easeOutCubic, easeOutQuad, hermite, lerp, ring, smoothstep} from '../lib/math';
 import {BEAT} from '../lib/timeline';
-import {bodyFrame} from './horseRig';
+import {bodyFrame, seatWorld as mascotSeatWorld} from './mascotRig';
 
 export const DUCK = {perch: {x: 700, y: 395}, hopX: 712, lane: 866, toX: 1100, apexY: 548};
-/** seat surface in horse-local coordinates */
-export const SEAT = {x: 2, y: -277};
-export const seatWorld = (T: number) => bodyFrame(T).apply(SEAT.x, SEAT.y);
+export const seatWorld = mascotSeatWorld;
 
 // ---------------------------------------------------------------- drop (vertical)
 const HOP_T = BEAT.drop; // 2.35

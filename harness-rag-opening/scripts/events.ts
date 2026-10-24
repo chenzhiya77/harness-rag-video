@@ -1,7 +1,7 @@
 // Export every audible beat (in REAL seconds) so the sound design is frame-locked to the animation.
 import fs from 'node:fs';
 import {BEAT, curtainPassTime, storyToReal, timeSpeed, DURATION_FRAMES, FPS} from '../src/lib/timeline';
-import {recentFootfalls} from '../src/characters/horseRig';
+import {recentFootfalls} from '../src/characters/mascotRig';
 import {DUCK_STEPS, LEAP} from '../src/characters/duckMotion';
 import {STEPS, CARD, LAST, beaconIgniteT} from '../src/stage/IngestionStage';
 import {CAMP, FOX, foxLandings, foxState, sweepMotes, SWEEP} from '../src/desert/extras';

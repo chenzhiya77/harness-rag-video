@@ -58,38 +58,22 @@ FRAMES=420,639 node scripts/stills.mjs out/stills                     # 第二�
 
 推镜（开场 dolly-in）→ 跟拍（追马）→ 冲刺时急推 + 急刹（overshoot）→ 落地/骑上时镜头震动 → 跳跃顶点升格慢放（时间重映射 `storyToReal`）→ 拉幕时镜头停住让角色冲出画面 → 舞台缓推。全部在 `src/lib/timeline.ts` 的 `camX/camY/camZ/camRoll/camShake`。
 
-## 4. 角色（占位 rig → 换成 deer-flow-mascot 切件）
+## 4. 角色（duck-mascot 切件 + Remotion canvas）
 
-当前鸭子/马是**程序化 SVG rig**，结构按“切件 + 枢轴点”设计，可以一一替换成你们 `deer-flow-mascot` 里的切件 PNG/SVG：每个部件换成 `<image href={staticFile('mascot/xxx.png')} x=… y=… />`，**把图片的对齐点放到下表枢轴点上**（你们的对齐脚本输出的锚点直接填这里）。
+当前鸭子和马使用 `duck-mascot` 的美术切件与运动参数，由 Remotion 在浏览器里逐帧绘制，**不是 Python 预渲染视频或角色整帧序列**。多平面镜头、标题、拉幕、光影、尘埃和音轨仍由原场景负责。
 
-**马**（局部坐标：原点 = 两蹄之间的地面，+x 向前，y 向上为负）
+- **马**：腿部 IK / 地面锁定、链条马尾、脖子弯曲、六块鬃毛、头部与前刘海、臀部局部网格变形，以及近后腿与身体接缝的减淡。绘制顺序为马尾 → 远腿 → 近后腿 → 脖子 / 头 / 身体 / 鞍 → 近前腿。
+- **鸭子**：保留 `duckPose(T)` 的表演时间轴；身体、手、靴子、眼睛、嘴和帽子独立变换，方巾沿弧长脊柱变形。书堆阶段在马后，追逐阶段在马前，上马后按身体中线拆成 far / near 两层。
+- **场景接口**：`mascotRig.ts` 提供新马的 `bodyFrame / legPoses / seatWorld / recentFootfalls`；鞍座驱动飞跃落点和骑乘弹簧，马灯挂点、阴影和马蹄尘埃也读新 rig。
+- **实现**：`src/characters/mascot/` 是 canvas 渲染器；`public/mascot/` 是静态切件、预处理层和 120Hz 骨架参数。脖子、臀部、马尾和方巾的像素变形仍在运行时计算。
 
-| 部件 | 枢轴 / 参数 | 驱动 |
-|---|---|---|
-| 躯干 | 绕 (0, −215) 俯仰 + 上下颠 | `bodyFrame(T)` |
-| 脖子 | 绕 (112, −236) | `fr.neck + expr.toss` |
-| 头 | 绕 (192, −352) | 甩头 toss |
-| 耳朵 | 近 (204, −376) / 远 (190, −371) | `earA` |
-| 前/后髋 | (96, −196) / (−112, −200)，大腿 96、小腿 86、蹄 20 | 两骨 IK，步态由走 → 跑平滑混合（`legPoses`） |
-| 鞍 / 骑乘点 | (6, −271) / (2, −277) | 鸭子落点 `seatWorld()` |
-| 鬃毛、尾巴 | 链式 ribbon | 速度驱动的二次运动 |
-| 眼睛 | `open / blink / happy / wide` | `horseExpr(T)` |
+美术源或运动参数变更后重新导出（需要 NumPy、OpenCV、Pillow、pycairo）：
 
-**鸭子**（局部坐标：原点 = 脚底接地点）
-
-| 部件 | 枢轴 / 参数 | 驱动 |
-|---|---|---|
-| 全身 | 位移 + 绕 (0, −34) 旋转 + 挤压拉伸 sx/sy | `duckPose(T)` |
-| 头 | 绕 (10, −80) | `p.head` |
-| 呆毛 | 绕 (14, −133) | 惯性摆动 |
-| 喙 | 绕 (42, −97)，张开 0–24° | `p.beak` |
-| 尾巴 | (−46, −62) | 摆动 |
-| 翅膀（近/远） | 角度 `wingN/wingF`、展开 `spread`、扇动残影 `flap` | |
-| 腿 | 模式 `stand / crouch / tuck / run / dangle / sit` | `legs + legPhase` |
-| 眼睛（表情切件） | `open / blink / happy / shock / determined / squeeze / sparkle` | 按节拍切换 |
-| 围巾尾巴 | 风向 = 速度 `vx/vy` | 二次运动 |
-
-> 表情映射建议：把你们切件里的眼睛状态按上表 7 个名字命名，`Duck.tsx` 里的 `Eye` 组件换成按 `kind` 选图即可，时间线不用动。
+```bash
+python scripts/export_mascot.py
+# duck-mascot 不在 harness-rag-video 的同级目录时：
+DUCK_MASCOT=/path/to/duck-mascot python scripts/export_mascot.py
+```
 
 ## 5. 音效
 
@@ -105,14 +89,14 @@ src/
   lib/theme.ts           当前主题（dusk / desert），角色调色、尘土颜色等按主题切换
   world/                 天空、山、地面、前景（草、光斑、书页鸟群）
   desert/                夜 · 大漠版：DesertOpening（分层合成）、NightSky、Dunes、SandGround、DesertFX、lantern
-  characters/            horseRig + Horse、duckMotion + Duck、Characters（影子、尘土、速度线、拖尾…）
+  characters/            mascot/（新马 / 新鸭 canvas 渲染）、mascotRig（场景接口）、duckMotion（表演时间轴）、Characters（影子、尘土、速度线、拖尾…）
   title/StreamingTitle   流式文字 + 光标 + 「？」弹出 + 金色扫光
   fx/Curtain.tsx         拉幕：波动的布边、褶皱、金色幕边、投影
   fx/Finishing.tsx       光晕、暗角、颗粒、遮幅、淡入
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
   ch2previz/             第二章预演（three.js 场景 + HUD，数据在 public/ch2previz/）
   chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火
-scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
+scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
 ```
 
 ## 7. 渲染备注

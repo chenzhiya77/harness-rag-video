@@ -1,4 +1,5 @@
-import {bodyFrame} from '../characters/horseRig';
+import {HORSE} from '../characters/mascot/data';
+import {bodyFrame} from '../characters/mascotRig';
 import {clamp, fbm1, lerp} from '../lib/math';
 
 /**
@@ -7,7 +8,12 @@ import {clamp, fbm1, lerp} from '../lib/math';
  * (gait bob, pitch, walk→gallop surge, the jolt when the duck lands on the back).
  * Simulated once in story time (so the slow-mo also slows the swing) and cached.
  */
-export const LANTERN = {pivot: {x: 54, y: -256}, L: 30, g: 2450, damp: 2.1};
+export const LANTERN = {
+  pivot: {x: HORSE.seat[0] + 48 * HORSE.pxu, y: HORSE.seat[1] + 15 * HORSE.pxu},
+  L: 30,
+  g: 2450,
+  damp: 2.1,
+};
 const DT = 1 / 480;
 const T_MAX = 11.5;
 const H = 1 / 40; // finite-difference span for the pivot acceleration (smooths the sampled path)

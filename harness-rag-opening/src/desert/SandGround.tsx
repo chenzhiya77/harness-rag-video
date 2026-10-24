@@ -2,7 +2,7 @@ import React, {useMemo} from 'react';
 import {Layer, useStory} from '../lib/story';
 import {clamp, easeOutCubic, fbm1, ring, rng, smoothstep} from '../lib/math';
 import {BEAT} from '../lib/timeline';
-import {recentFootfalls} from '../characters/horseRig';
+import {recentFootfalls} from '../characters/mascotRig';
 import {DUCK, DUCK_STEPS, runX} from '../characters/duckMotion';
 import {TOWER} from '../world/Ground';
 import {Fox} from './Fox';

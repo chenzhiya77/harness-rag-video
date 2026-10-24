@@ -26,6 +26,9 @@
     "remotion": "4.0.454"
   },
   "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.180.0",
     "esbuild": "*",
     "tsx": "*",
     "typescript": "^5.6.0"

@@ -5,10 +5,10 @@ import {isDesert} from '../lib/theme';
 import {LANTERN, lanternState} from '../desert/lantern';
 import {clamp, lerp, rng, smoothstep} from '../lib/math';
 import {BEAT, FPS, GROUND_Y, horseSpeed} from '../lib/timeline';
-import {Duck, DuckDefs} from './Duck';
 import {DUCK, DUCK_STEPS, duckPose, LEAP, runX, seatWorld} from './duckMotion';
-import {Horse, HorseDefs} from './Horse';
-import {bodyFrame, horseExpr, legPoses, recentFootfalls} from './horseRig';
+import {HORSE} from './mascot/data';
+import {MascotRiders} from './mascot/MascotRiders';
+import {bodyFrame, legPoses, recentFootfalls} from './mascotRig';
 
 // ---------------------------------------------------------------- dust puffs (deterministic particles)
 type Puff = {t: number; x: number; y: number; n: number; s: number; vx: number; spread: number; up: number; seed: number; o?: number};
@@ -70,8 +70,9 @@ const Shadows: React.FC<{T: number}> = ({T}) => {
   const fr = bodyFrame(T);
   const legs = legPoses(T);
   const p = duckPose(T);
+  const bodyShadow = fr.apply(1060, HORSE.ground);
   const els: React.ReactNode[] = [];
-  els.push(<ellipse key="hb" cx={fr.x - 8} cy={GROUND_Y + 3} rx={168} ry={12} fill={SH()} opacity={0.36} />);
+  els.push(<ellipse key="hb" cx={bodyShadow.x} cy={GROUND_Y + 3} rx={175} ry={12} fill={SH()} opacity={0.36} />);
   legs.forEach((l) => {
     const o = (l.near ? 0.42 : 0.3) * (1 - clamp(l.lift / 45));
     els.push(<ellipse key={l.id} cx={l.fet.x + 8} cy={GROUND_Y + (l.near ? 2 : -2)} rx={17} ry={4.5} fill={SH()} opacity={o.toFixed(3)} />);
@@ -288,25 +289,16 @@ const LampBloom: React.FC<{T: number}> = ({T}) => {
 export const Characters: React.FC = () => {
   const {T, speed, cam} = useStory();
   const p = duckPose(T);
-  const expr = horseExpr(T);
   // riders' own on-screen motion blur (after the camera stops they bolt off-screen)
   const screenV = Math.abs(horseSpeed(T) - cam.vx) * (T > BEAT.mount ? 1 : 0.4);
   const blur = Math.min(9, (screenV / FPS) * 0.32);
-  const riders = (
-    <>
-      {!p.front ? <Duck p={p} T={T} /> : null}
-      <Horse T={T} expr={expr} />
-      {p.front ? <Duck p={p} T={T} /> : null}
-    </>
-  );
+  const riders = <MascotRiders T={T} />;
   const aura = clamp((1 - speed) / 0.7);
   const desert = isDesert();
   const graded = desert ? <g filter="url(#nightGrade)">{riders}</g> : riders;
   const lamp = desert ? <HorseLantern T={T} /> : null;
   return (
     <Layer z={1} id="chars" bounds={[-600, 4600, 120, 1250]}>
-      <HorseDefs />
-      <DuckDefs />
       {desert ? <LanternDefs /> : null}
       <defs>
         <radialGradient id="dustG">
