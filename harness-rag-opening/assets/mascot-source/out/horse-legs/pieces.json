@@ -1,0 +1,145 @@
+{
+ "lf_upper": {
+  "file": "pieces/lf_upper.png",
+  "size": [
+   232,
+   472
+  ],
+  "pivot": [
+   116,
+   87
+  ]
+ },
+ "lf_lower": {
+  "file": "pieces/lf_lower.png",
+  "size": [
+   214,
+   549
+  ],
+  "pivot": [
+   107,
+   71
+  ]
+ },
+ "lf_hoof": {
+  "file": "pieces/lf_hoof.png",
+  "size": [
+   194,
+   141
+  ],
+  "pivot": [
+   97,
+   8
+  ]
+ },
+ "rf_upper": {
+  "file": "pieces/rf_upper.png",
+  "size": [
+   218,
+   592
+  ],
+  "pivot": [
+   109,
+   207
+  ]
+ },
+ "rf_lower": {
+  "file": "pieces/rf_lower.png",
+  "size": [
+   200,
+   544
+  ],
+  "pivot": [
+   100,
+   71
+  ]
+ },
+ "rf_hoof": {
+  "file": "pieces/rf_hoof.png",
+  "size": [
+   182,
+   141
+  ],
+  "pivot": [
+   91,
+   8
+  ]
+ },
+ "lh_upper": {
+  "file": "pieces/lh_upper.png",
+  "size": [
+   296,
+   622
+  ],
+  "pivot": [
+   148,
+   148
+  ]
+ },
+ "lh_lower": {
+  "file": "pieces/lh_lower.png",
+  "size": [
+   184,
+   560
+  ],
+  "pivot": [
+   92,
+   79
+  ]
+ },
+ "lh_hoof": {
+  "file": "pieces/lh_hoof.png",
+  "size": [
+   187,
+   142
+  ],
+  "pivot": [
+   80,
+   8
+  ]
+ },
+ "rh_upper": {
+  "file": "pieces/rh_upper.png",
+  "size": [
+   278,
+   613
+  ],
+  "pivot": [
+   139,
+   139
+  ]
+ },
+ "rh_lower": {
+  "file": "pieces/rh_lower.png",
+  "size": [
+   174,
+   555
+  ],
+  "pivot": [
+   87,
+   79
+  ]
+ },
+ "rh_hoof": {
+  "file": "pieces/rh_hoof.png",
+  "size": [
+   176,
+   142
+  ],
+  "pivot": [
+   75,
+   8
+  ]
+ },
+ "tail": {
+  "file": "pieces/tail.png",
+  "size": [
+   446,
+   859
+  ],
+  "pivot": [
+   345,
+   71
+  ]
+ }
+}

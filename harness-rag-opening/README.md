@@ -60,18 +60,19 @@ FRAMES=420,639 node scripts/stills.mjs out/stills                     # 第二�
 
 ## 4. 角色（duck-mascot 切件 + Remotion canvas）
 
-当前鸭子和马使用 `duck-mascot` 的美术切件与运动参数，由 Remotion 在浏览器里逐帧绘制，**不是 Python 预渲染视频或角色整帧序列**。多平面镜头、标题、拉幕、光影、尘埃和音轨仍由原场景负责。
+当前鸭子和马使用 `duck-mascot` 的美术切件与运动参数（源快照冻结在 `assets/mascot-source/`，基础来自 `duck-mascot@8bae42a`，另含主线补绘的马眼 blink / happy 两态），运行层是 `public/mascot/`，由 Remotion 在浏览器里逐帧绘制，**不是 Python 预渲染视频或角色整帧序列**。多平面镜头、标题、拉幕、光影、尘埃和音轨仍由原场景负责。
 
-- **马**：腿部 IK / 地面锁定、链条马尾、脖子弯曲、六块鬃毛、头部与前刘海、臀部局部网格变形，以及近后腿与身体接缝的减淡。绘制顺序为马尾 → 远腿 → 近后腿 → 脖子 / 头 / 身体 / 鞍 → 近前腿。
+- **马**：腿部 IK / 地面锁定、链条马尾、脖子弯曲、六块鬃毛、头部与前刘海、臀部局部网格变形，以及近后腿与身体接缝的减淡。绘制顺序为马尾 → 远腿 → 近后腿 → 脖子 / 头 / 身体 / 鞍 → 近前腿。眼态沿用旧矢量马 `horseExpr` 的节奏（1.2 / 3.55 / 7.3 眨眼，上马瞬间睁大，5.10 后笑眼），由 `src/characters/mascot/horseExpr.ts` 的 `horseEye(T)` 选 `horse_head_eye[_state].png`。
 - **鸭子**：保留 `duckPose(T)` 的表演时间轴；身体、手、靴子、眼睛、嘴和帽子独立变换，方巾沿弧长脊柱变形。书堆阶段在马后，追逐阶段在马前，上马后按身体中线拆成 far / near 两层。
 - **场景接口**：`mascotRig.ts` 提供新马的 `bodyFrame / legPoses / seatWorld / recentFootfalls`；鞍座驱动飞跃落点和骑乘弹簧，马灯挂点、阴影和马蹄尘埃也读新 rig。
 - **实现**：`src/characters/mascot/` 是 canvas 渲染器；`public/mascot/` 是静态切件、预处理层和 120Hz 骨架参数。脖子、臀部、马尾和方巾的像素变形仍在运行时计算。
+- **源 / 运行分层**：`public/mascot/` 是运行层（62 张导出 PNG + `duck.json` / `horse.json` / `motion.json`），`assets/mascot-source/` 是冻结的源快照（分件、眼态、manifest、duckrig/keyframes、马 rig 与生成件）。改分件、裁剪规则或 rig 后重跑导出；不要只改运行层。
 
 美术源或运动参数变更后重新导出（需要 NumPy、OpenCV、Pillow、pycairo）：
 
 ```bash
 python scripts/export_mascot.py
-# duck-mascot 不在 harness-rag-video 的同级目录时：
+# 默认从 assets/mascot-source/ 导出；要用活跃的 duck-mascot 源仓：
 DUCK_MASCOT=/path/to/duck-mascot python scripts/export_mascot.py
 ```
 
@@ -96,6 +97,8 @@ src/
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
   ch2previz/             第二章预演（three.js 场景 + HUD，数据在 public/ch2previz/）
   chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火
+assets/mascot-source/   冻结的角色源快照（分件/眼态/manifest/duckrig/keyframes/马 rig 与生成件；见其中 README）
+public/mascot/          运行层：导出后的 62 张切件 + duck.json / horse.json / motion.json
 scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
 ```
 

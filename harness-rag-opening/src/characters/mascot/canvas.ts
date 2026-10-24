@@ -44,6 +44,9 @@ for (const state of Object.values(DUCK.eyes)) for (const p of Object.values(stat
   'horse_mane_shadow.png',
   'horse_head.png',
   'horse_head_eye.png',
+  'horse_head_eye_surprised.png',
+  'horse_head_eye_blink.png',
+  'horse_head_eye_happy.png',
   'horse_head_hair.png',
 ].forEach((f) => files.add(f));
 

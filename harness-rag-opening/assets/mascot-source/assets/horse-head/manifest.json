@@ -1,0 +1,151 @@
+{
+  "name": "horse-head",
+  "snapshotDate": "2026-10-22",
+  "description": "Assembled cowboy horse head: back ear, front ear, head, forelock hair and a selectable eye on a 320×431 transparent canvas. Eye states: normal, surprised, blink, happy (blink/happy added in the mainline snapshot, drawn by draw_eye_states.py).",
+  "source": {
+    "repo": "duck-mascot",
+    "baseCommit": "ddcfe7b",
+    "note": "Working-tree snapshot 2026-10-22. Runtime source of truth remains public/parts-horse and src/horse-head-manifest.ts."
+  },
+  "canvas": {
+    "w": 320,
+    "h": 431
+  },
+  "state": {
+    "pose": "rest",
+    "eye": "normal",
+    "hair": true
+  },
+  "eyeStates": {
+    "normal": {
+      "eye": {
+        "file": "pieces/eye_normal.png",
+        "rect": {
+          "x": 78,
+          "y": 185,
+          "w": 48,
+          "h": 65
+        }
+      }
+    },
+    "surprised": {
+      "eye": {
+        "file": "pieces/eye_surprised.png",
+        "rect": {
+          "x": 56,
+          "y": 170,
+          "w": 85,
+          "h": 96
+        }
+      }
+    },
+    "blink": {
+      "eye": {
+        "file": "pieces/eye_blink.png",
+        "rect": {
+          "x": 78,
+          "y": 208,
+          "w": 48,
+          "h": 18
+        }
+      },
+      "note": "Mainline addition (2026-10-25), not in duck-mascot; closed eyelid in the pack ink colour."
+    },
+    "happy": {
+      "eye": {
+        "file": "pieces/eye_happy.png",
+        "rect": {
+          "x": 77,
+          "y": 189,
+          "w": 50,
+          "h": 38
+        }
+      },
+      "note": "Mainline addition (2026-10-25), not in duck-mascot; ∩ arc following the duck miyanxiao stroke."
+    }
+  },
+  "images": {
+    "full": "horse-head.png",
+    "trimmed": "horse-head.png",
+    "trimmedBounds": {
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 431
+    },
+    "surprised": "horse-head-surprised.png",
+    "note": "Alpha touches all four edges, so the trimmed image equals the full canvas."
+  },
+  "layerOrder": "back to front",
+  "layers": [
+    {
+      "name": "ear_back",
+      "file": "pieces/ear_back.png",
+      "rect": {
+        "x": 102,
+        "y": 18,
+        "w": 61,
+        "h": 111
+      }
+    },
+    {
+      "name": "ear_front",
+      "file": "pieces/ear_front.png",
+      "rect": {
+        "x": 12,
+        "y": 0,
+        "w": 68,
+        "h": 117
+      }
+    },
+    {
+      "name": "head",
+      "file": "pieces/head.png",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 431
+      }
+    },
+    {
+      "name": "hair",
+      "file": "pieces/hair.png",
+      "rect": {
+        "x": 70,
+        "y": 78,
+        "w": 113,
+        "h": 83
+      },
+      "clipPolygon": [
+        [10, 0],
+        [113, 0],
+        [113, 83],
+        [0, 83],
+        [0, 39],
+        [10, 39]
+      ],
+      "note": "Forelock sits over the head; the clip hides its left end behind the front ear (ear right edge x=10, ear bottom y=39 in hair-local px)."
+    },
+    {
+      "name": "eye",
+      "file": "pieces/eye_normal.png",
+      "rect": {
+        "x": 78,
+        "y": 185,
+        "w": 48,
+        "h": 65
+      }
+    }
+  ],
+  "sourceFiles": {
+    "ear_back": "ma-erduo-houmian.png",
+    "ear_front": "ma-erduo-qianmian.png",
+    "head": "ma-nian.png",
+    "hair": "ma-toufa.png",
+    "eye_normal": "ma-yanjing-zhengchang.png",
+    "eye_surprised": "ma-chijing.png",
+    "eye_blink": "draw_eye_states.py",
+    "eye_happy": "draw_eye_states.py"
+  }
+}

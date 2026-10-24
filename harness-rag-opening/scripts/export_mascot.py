@@ -2,7 +2,8 @@
 
 No composited character frames are written. Run from the opening project:
   python scripts/export_mascot.py
-Set DUCK_MASCOT to the duck-mascot checkout when it is not next to harness-rag-video.
+Source defaults to the frozen snapshot in assets/mascot-source; set DUCK_MASCOT
+to a duck-mascot checkout to export from the live source tree instead.
 """
 import json
 import math
@@ -15,9 +16,16 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = Path(os.environ.get("DUCK_MASCOT", ROOT.parent.parent / "duck-mascot"))
+LOCAL_SOURCE = ROOT / "assets" / "mascot-source"
+SOURCE = Path(
+    os.environ.get(
+        "DUCK_MASCOT",
+        LOCAL_SOURCE if LOCAL_SOURCE.exists() else ROOT.parent.parent / "duck-mascot",
+    )
+)
 MOTION = SOURCE / "assets" / "final-duck" / "motion"
 OUT = ROOT / "public" / "mascot"
+sys.dont_write_bytecode = True  # keep the frozen source snapshot free of __pycache__
 sys.path.insert(0, str(MOTION))
 
 import keyframes as KF  # noqa: E402
@@ -112,6 +120,8 @@ def export_horse():
 
     save_pm("horse_head.png", R.head_base)
     save_pm("horse_head_eye.png", R.eye_l)
+    for state in ("surprised", "blink", "happy"):
+        save_pm(f"horse_head_eye_{state}.png", R.EYES[state])
     hair, hair_xy = R.parts["hair"]
     save_pm("horse_head_hair.png", hair)
 
@@ -312,7 +322,8 @@ def export_motion():
 
 def main():
     if not MOTION.exists():
-        raise SystemExit(f"duck-mascot checkout not found: {SOURCE}")
+        raise SystemExit(f"mascot source not found: {SOURCE} (set DUCK_MASCOT to a duck-mascot checkout)")
+    print(f"source: {SOURCE}")
     OUT.mkdir(parents=True, exist_ok=True)
     export_horse()
     export_duck()

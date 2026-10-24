@@ -21,6 +21,7 @@ import {
   useMascotCanvas,
 } from './canvas';
 import {HORSE} from './data';
+import {horseEyeFile} from './horseExpr';
 import {MascotAssets, MotionFrame, Pt} from './types';
 
 const ORIGIN: Pt = [-1000, -450];
@@ -240,7 +241,7 @@ const renderHorse = (canvas: HTMLCanvasElement, assets: MascotAssets, T: number)
   );
   bctx.drawImage(assets.images['horse_head_hair.png'], 0, 0);
   bctx.restore();
-  drawImage(bctx, assets.images['horse_head_eye.png'], headM);
+  drawImage(bctx, assets.images[horseEyeFile(T)], headM);
 
   const frontM = multiply(body, FRAME);
   drawImage(bctx, assets.images['horse_body_static.png'], frontM);
