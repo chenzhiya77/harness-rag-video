@@ -9,6 +9,8 @@
 | `OpeningDesert` | 夜 · 大漠旷野（钩月银河、绵延沙丘、藏经洞崖壁、驼队、马灯） | `public/sfx_desert.wav` |
 | `Chapter1` | 第一章「入库流程」正文 · 粗分镜 v2 + 崖顶篝火（30fps · 64s，接在大漠版片头之后；末帧就是第二章的首帧，见第 9 节） | `public/sfx_ch1.wav`（临时音效） |
 | `Ch2Previz` | 第二章「一问到底」26–58 s 的 3D 粗模预演（three.js，30fps，见 `../docs/ch2_design.md` §9） | — |
+| `MascotPose` | 开发合成（`src/dev/MascotPose.tsx`）：方块马站着歇脚（走路里四条腿最竖直的那帧）+ 指定眼神，渲成透明 PNG，给第二章篝火关键帧用（`../ch2_concept/camp24.py`） | — |
+| `Ch2Bookend` | 开发合成（`src/dev/Ch2Bookend.tsx`）：定格第一章第 1919 帧 = 第二章首帧 F0；`PROPS='{"end":true}'` 是 68 s 收尾版 F12（标题换成第二章，九层楼的门暖一下，#02、#07 变亮，篝火上空一粒暖光）。要 `GL=angle` | — |
 
 ```bash
 npm i
@@ -21,6 +23,7 @@ npm run render:ch1             # 第一章粗分镜 → out/chapter1.mp4（2 核
 npm run sfx:ch1                # 第一章临时音效 public/sfx_ch1.wav
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919   # 片头 / 第一章静帧：参数是秒（RAW=1），f<帧号> 按帧
 FRAMES=420,639 node scripts/stills.mjs out/stills                     # 第二章预演 Ch2Previz：按帧号出静帧
+GL=angle FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end   # 第二章首尾宽景（不给 PROPS = F0，end = F12）
 ```
 
 ---
@@ -96,6 +99,7 @@ src/
   fx/Finishing.tsx       光晕、暗角、颗粒、遮幅、淡入
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
   ch2previz/             第二章预演（three.js 场景 + HUD，数据在 public/ch2previz/）
+  dev/                   开发合成：MascotPose（方块马站姿透明 PNG）、Ch2Bookend（第二章首尾宽景 F0 / F12）
   chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火
 assets/mascot-source/   冻结的角色源快照（分件/眼态/manifest/duckrig/keyframes/马 rig 与生成件；见其中 README）
 public/mascot/          运行层：导出后的 62 张切件 + duck.json / horse.json / motion.json

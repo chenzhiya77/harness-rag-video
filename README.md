@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz。详见其中的 README |
-| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F1 – F7，以及 F8m、F8w v11、F8a / F8b v9；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
+| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7，以及 F8m、F8w v11、F8a / F8b v9，F9 – F12；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
@@ -51,6 +51,24 @@ python3 f9b.py 1.3333 out9/F8b_v9 all 2.5 0.7 1.0 0.35               # F8b 0:54 
 共用模块：`uw9.py` / `uw9r.py`（水下藕殿光追）、`ov9.py`（叠层）、`air9.py`（水面以上）、`dune10.py`（F8w 远景：鸣沙山沙脊 + 篝火，地形取自 previz）、`fish9.py`（字迹鱼）、`m8.py`（40–58 s 运动模型：F8m 的机位、F8w 的轨迹）。
 每帧输出 `_clean.png` 和 `_labeled.png`；缩到 1920×1080 后与交付的 `ch2_F8a_v9*.jpg`、`ch2_F8b_v9*.jpg` 一致；F8m、F8w v11 缩到 1920×1080 后用 `svgjpg.write(图, 目标.svg, quality=86)` 包成 `ch2_F8m*.svg`、`ch2_F8w_v11*.svg`。
 远景单独调色：`PYTHONPATH=. python3 tools8/band10.py 1.0 v10 160 480 [k_amb=0.19 …]` → `/tmp/ex/band_v10.png`（只渲天空 + 远景带，约 15 s）。
+
+### 第二章 0–6 s / 58–68 s 关键帧（第 24 轮：F0、F0b、F9 – F12；1920×1080）
+
+```bash
+cd harness-rag-opening
+# 方块马站姿（透明 PNG，篝火帧用）：3.183 = 正常眼，5.3 = 开心
+for E in 3.183 5.3; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
+# 首尾宽景：F0 = 第一章第 1919 帧，F12 = 收尾版（要 GL=angle，和第一章同一个后端）
+GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend SCALE=1 FMT=png node scripts/stills.mjs out/bookend_0
+GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end
+cd ../ch2_concept
+python3 bookend24_notes.py                                            # → ch2_F0_open、ch2_F12_end
+python3 camp24.py ask && python3 camp24.py answer                     # 篝火帧（默认 S=2）
+python3 camp24_notes.py ask && python3 camp24_notes.py answer         # → ch2_F0b_ask、ch2_F11_answer
+python3 return24.py breach && python3 return24.py stars && python3 return24_notes.py   # → ch2_F9_breach、ch2_F10_stars（S=2 时约 30 s / 6 s）
+```
+
+输出在 `ch2_concept/out24/`，`*_notes.py` 同时拷到 `harness-rag-opening/concept/ch2/out/`。
 
 ## 未入库
 
