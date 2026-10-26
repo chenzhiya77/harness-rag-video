@@ -179,9 +179,9 @@ for tx in leg.get_texts(): tx.set_color(TXT); tx.set_fontproperties(fr)
 import svgjpg   # F8m / F8w v11 进仓库的是 SVG 包 JPEG 版，读回 PIL
 fT = ImageFont.truetype(FM, 34); fS = ImageFont.truetype(FR, 26)
 def sk(x): return S.render(x, 960, 540, label='模型示意 · 待出', font=fT, small=fS)
-TH = [(Image.open(CO + 'ch2_F7.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (svgjpg.read(CO + 'ch2_F8m_clean.svg'), m8.tA, 'F8m · 0:47.3　顶点：一弧掠月', AMBER),
+TH = [(Image.open(CO + 'ch2_F7_bend_clean.jpg'), 40.0, 'F7 · 0:40　蔓延', GOLD), (svgjpg.read(CO + 'ch2_F8m_clean.svg'), m8.tA, 'F8m · 0:47.3　顶点：一弧掠月', AMBER),
       (svgjpg.read(CO + 'ch2_F8w_v11_clean.svg'), m8.TW, 'F8w · 0:49.5　入水', AMBER), (Image.open(CO + 'ch2_F8a_v9_clean.jpg'), m8.TA8, 'F8a · 0:51　入殿', AMBER),
-      (sk(52.6), 52.6, '0:52.6　显影', TXT), (Image.open(CO + 'ch2_F8b_v9_clean.jpg'), m8.TB8, 'F8b · 0:54　读', AMBER)]
+      (Image.open(CO + 'ch2_F8r_clean.jpg'), 52.9, 'F8r · 0:52.9　显影', AMBER), (Image.open(CO + 'ch2_F8b_v9_clean.jpg'), m8.TB8, 'F8b · 0:54　读', AMBER)]
 YB, n = 0.80, len(TH); TW_ = 0.142; gapx = (0.985 - 0.045 - n * TW_) / (n - 1)
 for k, (im, tt_, lab, c) in enumerate(TH):
     im = im.convert('RGB'); im.thumbnail((640, 360), Image.LANCZOS)

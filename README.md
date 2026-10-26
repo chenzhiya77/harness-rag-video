@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz。详见其中的 README |
-| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7，以及 F8m、F8w v11、F8a / F8b v9、F8r，F9 – F12；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
+| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v11、F8a / F8b v9、F8r，F9 – F12；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v11 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
@@ -38,7 +38,8 @@ cd ch2_concept
 python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /data/ch2_concept
                             # Windows：/data 用目录联接指向仓库根（mklink /J E:\data <仓库>），字体放 E:\usr\share\fonts\google-noto-cjk\，
                             # 先 set PYTHONUTF8=1（Python 默认 cp936，脚本按 UTF-8 读源码和中文）
-python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG）
+python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG；要 matplotlib）
+python3 f7bend25.py && python3 f7bend25_notes.py   # F7 0:40 蔓延，按河湾重出（第 25 轮；机位取 m8 的 40 s，叶子和关系网取 previz 的 scene.json；约 15 s）→ out25/，交付图拷到 concept/ch2/out/
 ```
 
 ### 第二章 F8 概念帧（F8m、F8w v11、F8a / F8b v9、F8r；2560×1440，每帧约 1–2 分钟）
