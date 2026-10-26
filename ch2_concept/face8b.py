@@ -91,11 +91,12 @@ def face_texture2(N=1024, seed=5, lamp_dir=(0.70, -0.62), dim=False):
     em += hexlin('#7FE3FF' if not dim else '#8BF0C2') * (np.exp(-(hq / 0.8) ** 2) * cen * (0.05 if not dim else 0.16))[..., None]
     return col * disc[..., None], disc, em * disc[..., None], holes, srcs, hm, hid, hq
 
-def section_cards(N, holes, R):
-    """a small folded card deep in each section hole, titled with the section name (西行's card has flown out)."""
+def section_cards(N, holes, R, skip=WEST):
+    """a small folded card deep in each section hole, titled with the section name (西行's card has flown out;
+    skip=None keeps it in its hole, as at 52.9 s before it slides out)."""
     img = Image.new('RGBA', (N, N), (0, 0, 0, 0))
     for k, h in enumerate(holes):
-        if k == WEST: continue
+        if k == skip: continue
         cx, cy = h['c']
         w, hh = h['at'] * 1.22, h['ar'] * 0.98
         pg = Image.new('RGBA', (int(w), int(hh)), (0, 0, 0, 0)); pd = ImageDraw.Draw(pg)

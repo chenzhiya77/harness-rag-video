@@ -292,7 +292,8 @@ def light(P, N, alb, Dd, ctx, oid=None, ao=None, wrap=0.0):
     vis = can.vis(Qx, Qz) * spot_gain(Qx, Qz, opt)
     c = tsamp(TX['caus'][0], Qx, Qz, TX['caus'][1])
     caus = 0.42 + 0.58 * c * smoothstep(0.0, 1.2, du)
-    sh = LM.shadow(P, oid) if oid is not None or True else 1.0
+    sh = LM.shadow(P, oid, rad=opt.get('sh_rad', 1.1)) if oid is not None or True else 1.0
+    if opt.get('sh_fill'): sh = opt['sh_fill'] + (1 - opt['sh_fill']) * sh   # moonlight scattered forward into the shadows (F8r)
     Lm = MOON_E[None] * P_['moon'] * (ndl * vis * caus * sh)[:, None] * Tl
     a = (AMB_TOP[None] * (0.55 + 0.45 * N[:, 1:2]) + AMB_BOT[None] * (0.45 - 0.45 * N[:, 1:2])) * P_['amb'] * amb_y(y)
     if ao is not None: a = a * ao[:, None]
