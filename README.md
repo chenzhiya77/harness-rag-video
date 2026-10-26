@@ -29,12 +29,15 @@ npm run sfx:ch1 && npm run sfx:desert                              # 重新生�
 COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–58 s 3D 粗模预演）；没有 GPU 时加 GL=swangle，SCALE=0.5 出半尺寸，CONC=2 并行
 FRAMES=420,639 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 26) × 30；PROPS='{"hud":false}' 去掉 HUD，FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
-                                                             # public/ch2previz/f8m|f8w|f8a|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）
+                                                             # Windows 上要 PYTHONUTF8=1；导出和 Linux 版差最后一位小数（镜头 / 鸟 / 云的取整、地形），提交时只带有意改的部分
+                                                             # public/ch2previz/f8m|f8w|f8a|f8r|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）
 python3 ../ch2_concept/svgjpg.py thumb concept/ch2/out/ch2_F8m_clean.svg public/ch2previz/f8m.svg   # 重出缩略图（输入可以是 SVG / PNG / JPG，默认 640×360）
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept
 python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /data/ch2_concept
+                            # Windows：/data 用目录联接指向仓库根（mklink /J E:\data <仓库>），字体放 E:\usr\share\fonts\google-noto-cjk\，
+                            # 先 set PYTHONUTF8=1（Python 默认 cp936，脚本按 UTF-8 读源码和中文）
 python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG）
 ```
 

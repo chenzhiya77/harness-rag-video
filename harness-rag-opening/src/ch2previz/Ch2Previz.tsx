@@ -70,6 +70,7 @@ const KEYS = [
   {t: 47.3, id: 'F8m', img: 'f8m.svg', win: [46.8, 47.8]},
   {t: 49.5, id: 'F8w', img: 'f8w.svg', win: [49.1, 50.0]},
   {t: 51.0, id: 'F8a', img: 'f8a.svg', win: [50.5, 51.9]},
+  {t: 52.9, id: 'F8r', img: 'f8r.svg', win: [52.5, 53.3]},
   {t: 54.0, id: 'F8b', img: 'f8b.svg', win: [53.4, 55.2]},
 ];
 /** hidden cuts (藏刀): ② in the cloud, ③ at the water surface */

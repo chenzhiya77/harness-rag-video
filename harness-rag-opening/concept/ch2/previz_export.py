@@ -395,6 +395,13 @@ while dq:
         if hop[j] > hop[i] + 1: hop[j] = hop[i] + 1; dq.append(j)
 E = [[int(idx[i]), int(idx[j]), int(min(hop[i], hop[j]))] for (i, j) in edges if min(hop[i], hop[j]) <= 5]
 print('leaves', len(LX), 'entities', int(ent.sum()), 'edges', len(E))
+# r25: open water at the 49.5 s entry point, as in F8w (it fell on leaves 87 and 57, 0.19 / 0.45 m from their centres).
+# 87 (plain, a bud) keeps its number with r = 0, so it is not drawn and the numbers after it stay (F7 names 707 / 296 / 526 /
+# 801 / 311); 57 (玉门关, an entity) moves 0.86 m to m8 (s, l) = (-3.48, -2.75) m, its rim 0.60 m clear of the entry point.
+# Done after the graph, so 57 keeps its flags and edges.  Neither has a stem in the hall (both sit on the fish path).
+assert abs(LX[87] + 13.19) < 0.006 and abs(LZ[87] - 3.11) < 0.006 and abs(LX[57] + 12.37) < 0.006 and abs(LZ[57] - 4.31) < 0.006
+lr[87] = 0.0
+LX[57], LZ[57] = -10.25, 4.93; dT[57] = math.hypot(LX[57] - T_W[0], LZ[57] - T_W[2])
 
 # ------------------------------------------------------------------ clouds: well walls, wisps, base skirt (the iris at 30.2)
 crng = np.random.default_rng(5)

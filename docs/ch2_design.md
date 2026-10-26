@@ -465,6 +465,7 @@
   - 顺手修了两处。一是镜头的五次曲线改从 45.55 s（压弯）起步：摆动段在 45.55 s 的插值节点只有一阶连续，v7 的半径关键帧让镜头加速度在这里从 0.3 g 跳到 2.8 g，改完后加速度连续，最大 1.3 g。二是水面：原来是一整片大水面，镜头贴水时深度插值出错，个别帧荷叶整片消失（v6 视频 49.13 s、49.23 s 就有），改成跟着镜头走的极坐标网格。
   - 44–50 s 新旧对比视频（左 v6、右 v7，再接一遍 0.5×）给用户看过，没有放进仓库；`scripts/render.mjs` 加了 `RANGE=起-止`，可以只渲一段帧。
   - 第 20 轮跟上概念图：关键帧弹窗换成 F8w v11，加上 F8m（46.8–47.8 s 弹出），时间轴上的「顶点」改叫 F8m；月盘 4.7° → 3.9°，水下斯涅尔窗里的月亮跟着缩。26–46 s 逐像素不变。
+  - 第 25 轮入水点留空：49.5 s 的入水点原来正好压在 87 号叶（普通叶，离叶心 0.19 m）和 57 号叶（玉门关，离叶心 0.45 m）上，F8w 里那里是空水面。87 号留着编号、半径置 0，不再画出来，后面叶子的编号都不变；57 号挪 0.86 m，叶沿离入水点 0.60 m（最近的别的叶 0.64 m）。关系网和水下殿堂都不变：57 号在关系网建好以后才挪，两片叶本来就没有茎（都压在鱼的路线上）。30 s 出云以后这两片叶和以前不一样，`scene.json` 别的地方逐字节不变。HUD 加了 F8r（52.5–53.3 s 弹出）。
 
 预演视频没有放进仓库，可以按 README 里的第二章 previz 命令重新生成（`COMP=Ch2Previz`；没有 GPU 时加 `GL=swangle`）。
 
@@ -790,7 +791,7 @@
 - 40–58 s 镜头模型：`ch2_concept/m8.py`；`curve8.py`、`layout8.py` 出镜头曲线和机位布局，直接写到 `harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg`、`ch2_F8_layout.svg`（`svgjpg.py` 把 PNG 转成 JPEG 包进 SVG，`svgjpg.read()` 读回；PNG 留在 `ch2_concept/out/`，不入库），构图条由 `sketch8.py` 画
 - F8w 远景（鸣沙山沙脊 + 篝火）：`ch2_concept/dune10.py`，地形取自预演导出的数据；只渲远景带调色用 `ch2_concept/tools8/band10.py`
 - F8w 的金色轨迹：`ch2_concept/f9w.py` 直接取 `m8.py` 的鸟路径投到 F8w 镜头；47.3 s 顶点 F8m：`ch2_concept/f8m.py`（机位取 `m8.py` 的 47.3 s，鸟用预演的代理模型和 `scene.json` 里的姿态，场景沿用 F8w）
-- 3D 粗模预演的场景数据：`ch2_concept/previz_export.py` 导出到 `harness-rag-opening/public/ch2previz/`；场景在 `harness-rag-opening/src/ch2previz/`（26–40 s 在 `world.ts`，40–58 s 在 `world8.ts`，HUD 在 `Ch2Previz.tsx`）；HUD 弹出的概念图缩略图也在 `public/ch2previz/`（F8m / F8w / F8a / F8b 是 SVG 包 JPEG，用 `svgjpg.py thumb` 出）
+- 3D 粗模预演的场景数据：`ch2_concept/previz_export.py` 导出到 `harness-rag-opening/public/ch2previz/`；场景在 `harness-rag-opening/src/ch2previz/`（26–40 s 在 `world.ts`，40–58 s 在 `world8.ts`，HUD 在 `Ch2Previz.tsx`）；HUD 弹出的概念图缩略图也在 `public/ch2previz/`（F8m / F8w / F8a / F8r / F8b 是 SVG 包 JPEG，用 `svgjpg.py thumb` 出）
 - Remotion 工程（开场、第一章 v2 + 崖顶篝火、第二章 previz）：`harness-rag-opening/`
 - 第一章 v2（64 s，有九层楼和满墙窟窗；第二章首尾接它的末帧）：`harness-rag-opening/src/chapter1/`，末帧在 `Finale.tsx`（崖顶篝火 `CliffCamp`，最后一跳 `LastRelay`，时间在 `model.ts` 的 `LAST_RELAY`）。末帧静帧：`COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 f1919`。原来的 `chenzhiya77/harness-rag-Beifeng` 停在 v2（没有篝火）
 - 0–6 s、58–68 s 关键帧（第 24 轮）：篝火 F0b / F11 是 `ch2_concept/camp24.py` + `camp24_notes.py`（小黄鸭按 `duck.json` 原尺寸拼，见 `mascot24.py`；方块马站姿用开发合成 `harness-rag-opening/src/dev/MascotPose.tsx` 渲成透明 PNG）；首尾宽景 F0 / F12 用开发合成 `src/dev/Ch2Bookend.tsx` 渲，`bookend24_notes.py` 加批注；破水 F9、收星 F10 是 `ch2_concept/return24.py` + `return24_notes.py`。中间结果在 `ch2_concept/out24/`（只有 `ch2_*` 入库）
