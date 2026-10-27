@@ -4,18 +4,23 @@
   python3 camp24.py ask|answer [S=2]
   ask    = F0b · 0:03     提问：问题从用户头上逐字飘起，像火星，划弧越过火堆，从右往左飞进小黄鸭的右眼（像弹幕，读的顺序才对）
   answer = F11 · 1:04.8   回答：答案珠在火堆上方压扁成暖色胶囊，整句出完；小黄鸭「眯眼笑」，马「开心」
+环境（天空、沙海、烽燧、崖顶后沿、营地地面、崖沿缺口）在 camp25_env.py（第 25 轮续四，视平线 540 → 470），这里只画人物
 输出 out24/camp_<which>_raw.png（1920×1080，S 倍超采样后缩回）；标注版、干净版由 camp24_notes.py 出
+CAMP_DUMP_ENV=1：另存人物之前的环境层和平面编号（out24/camp_<which>_env.npy / _pid.npy，量指标用）
+CAMP_LAYERS=<目录> BG=0|1：拆层模式（第 25 轮续四 · 第 4 步），每组画在新的常数画布上存成 <目录>/<which>_<组>_bg<BG>.npy，不出整帧；
+  由 camp25_layers.py 调用（黑底、白底各一遍，相减得 alpha），camp25_parallax.py 用这些层出视差测试
 依赖：方块马的透明 PNG（harness-rag-opening/out/ 不入库，沙盒重置后重渲）：
   cd harness-rag-opening
   for E in 3.183 5.3; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
   （3.183 = 正常眼，5.3 = 开心）
 """
-import sys, math, time, json
+import sys, math, time, json, os
 import numpy as np, cv2
 from PIL import Image, ImageDraw
 sys.path.insert(0, '/data/ch2_concept')
 from core import font, SERIF, SANS_R, SANS_M
 import mascot24 as M
+import camp25_env
 
 WHICH = sys.argv[1] if len(sys.argv) > 1 else 'ask'
 S = int(sys.argv[2]) if len(sys.argv) > 2 else 2
@@ -31,7 +36,7 @@ def L(c):
     return (np.asarray(c, np.float32) / 255.0) ** 2.2
 
 # ------------------------------------------------------------------ layout (final px)
-HOR = 540                                  # the flat cliff top meets the dunes
+HOR = 470                                  # eye line (r25 续四: 540 -> 470, everything past the brow lies below it; camp25_env.py)
 FIRE = (1150, 936)                         # base centre of the fire
 LF = (1150, 860)                           # fire light centre (flame body)
 DUCK_S, DUCK_CX, DUCK_BOX = 0.30, 815, 790 # duck: asset px -> final px, centre x, box bottom (sits on the bag)
@@ -47,6 +52,10 @@ LK = 1.5 * HORSE_S                         # lantern = the opening's HorseLanter
 LAMP = (LANT[0], LANT[1] + (30 + 14) * LK) # glass centre
 STAR2, STAR7 = (1078, 132), (1300, 90)     # #02 / #07, faint amber above the fire
 USER = dict(hx0=1482, hy0=598, hx1=1754, hy1=868, tx0=1352, ty0=884)
+# camp gear (r25 续四 · 第 3 步)
+WSKIN = (330, 532)                          # the waterskin's strap meets the back of the saddle here
+ROLL = (436, 888, 620, 948)                 # bedroll on the ground, left of the bag (in the firelight)
+WOOD = [(1290, 982, 1408, 972, 17), (1298, 962, 1402, 980, 15), (1308, 948, 1394, 950, 14), (1336, 992, 1372, 926, 12)]     # firewood right of the fire, partly behind the user's shoulder: sticks (x0, y0, x1, y1, thickness)
 
 img = np.zeros((HS, WS, 3), np.float32)    # linear radiance, S-res
 EM = np.zeros((H // 2, W // 2, 3), np.float32)   # emissive at final/2 -> bloom
@@ -138,98 +147,7 @@ def lamp_I(xx, yy, R=80.0, gain=1.0):
     d2 = (xx - LAMP[0]) ** 2 + (yy - LAMP[1]) ** 2
     return gain / (1 + d2 / (R * R))
 
-# ------------------------------------------------------------------ 1. sky + stars
-def sky():
-    sl, xx, yy = grid(0, 0, W, HOR + 80)
-    t = np.clip(yy / (HOR + 10), 0, 1)
-    stops = [(0.0, (11, 9, 36)), (0.45, (19, 15, 54)), (0.78, (33, 26, 80)), (1.0, (58, 44, 116))]
-    col = np.zeros(xx.shape + (3,), np.float32)
-    for (ta, ca), (tb, cb) in zip(stops[:-1], stops[1:]):
-        m = (t >= ta) & (t <= tb)
-        u = ((t - ta) / (tb - ta))[..., None]
-        col = np.where(m[..., None], L(ca) * (1 - u) + L(cb) * u, col)
-    g = np.exp(-(((xx - 960) / 1000) ** 2 + ((yy - HOR) / 220) ** 2))
-    col += g[..., None] * L((40, 28, 86)) * 0.5
-    gw = np.exp(-(((xx - LF[0]) / 380) ** 2 + ((yy - HOR - 40) / 220) ** 2))
-    col += gw[..., None] * L((130, 64, 40)) * 0.10
-    img[sl] = col
-    n = 1500
-    xs = rng.uniform(0, W, n); ys = rng.uniform(0, HOR, n)
-    keep = rng.uniform(0, 1, n) > (ys / HOR) ** 2 * 0.7
-    for x, y in zip(xs[keep], ys[keep]):
-        bb = rng.uniform(0, 1) ** 7
-        col = L((255, 236, 214)) if rng.uniform() < 0.18 else L((214, 220, 255))
-        blob(x, y, 0.42 + 0.5 * bb, col, 0.05 + 1.0 * bb, target='img')
-        if bb > 0.55: blob(x, y, 3.0, col, 0.05 * bb)
-    k = 0.42 if ASK else 0.62
-    for (x, y), a in ((STAR2, 1.0), (STAR7, 0.74)):
-        amb = L((255, 184, 90))
-        blob(x, y, 1.1, L((255, 238, 200)), 2.2 * a * k, target='img')
-        blob(x, y, 2.6, amb, 0.55 * a * k, target='img')
-        blob(x, y, 9.0, amb, 0.30 * a * k)
-        blob(x, y, 26.0, amb, 0.06 * a * k)
-        for ang in (0, math.pi / 2):
-            for sg in (-1, 1):
-                for i in range(1, 13):
-                    blob(x + sg * math.cos(ang) * i * 1.1, y + sg * math.sin(ang) * i * 1.1, 0.7, amb, 0.32 * a * k * (1 - i / 13) ** 2, target='img')
-
-# ------------------------------------------------------------------ 2. Mingsha Shan (three layers of dunes) + chapter 1's far beacons
-def ridge(peaks, xs, soft=9.0):
-    ys = []
-    for px, py, hl, wl, wr in peaks:
-        dx = xs - px
-        w = np.where(dx < 0, wl, wr)
-        ys.append(py + hl * (1 - np.exp(-(np.abs(dx) / w) ** 1.35)))
-    Y = np.stack(ys); m = Y.min(0)
-    return m - soft * np.log(np.exp(-(Y - m) / soft).sum(0))
-
-F0 = [(-80, 420, 120, 300, 260), (300, 436, 100, 260, 300), (1480, 404, 140, 300, 260), (1840, 376, 160, 260, 320)]
-F1 = [(-120, 468, 80, 260, 200), (230, 456, 80, 230, 260), (560, 474, 70, 240, 200), (860, 466, 70, 220, 260),
-      (1140, 490, 60, 220, 240), (1440, 450, 90, 260, 230), (1720, 430, 100, 210, 300), (2060, 456, 90, 260, 200)]
-F2 = [(-60, 512, 50, 200, 260), (360, 500, 50, 260, 230), (720, 522, 40, 220, 200), (1010, 508, 50, 200, 260),
-      (1340, 520, 40, 240, 220), (1640, 498, 60, 230, 260), (2000, 514, 50, 220, 240)]
-
-def dune_layer(peaks, top, bot, crest, crest_w=1.4, band=60):
-    sl, xx, yy = grid(0, 300, W, 620)
-    r = ridge(peaks, xx[0])[None, :]
-    d = yy - r
-    cov = np.clip(d * S + 0.5, 0, 1)
-    u = np.clip(d / band, 0, 1)[..., None]
-    col = L(top) * (1 - u) + L(bot) * u
-    col = col + np.exp(-(d / crest_w) ** 2)[..., None] * L(crest) * 0.55 + np.exp(-np.clip(d, 0, None) / 8)[..., None] * L(crest) * 0.10
-    comp(sl, col, cov)
-
-def beacon(x, k=1.0):
-    y = float(ridge(F1, np.array([x]))[0]) + 2
-    sl, m = mask_draw((x - 12, y - 30, x + 12, y + 3), poly([(x - 4.2 * k, y), (x - 3.2 * k, y - 15 * k), (x + 3.2 * k, y - 15 * k), (x + 4.2 * k, y)]))
-    comp(sl, L((30, 24, 66)), m)
-    blob(x, y - 17 * k, 1.1, L((255, 214, 150)), 1.4, target='img')
-    blob(x, y - 17 * k, 3.0, L((255, 150, 60)), 0.5)
-    blob(x, y - 17 * k, 12.0, L((255, 140, 60)), 0.06)
-    sl, xx, yy = grid(x - 14, y - 200, x + 14, y - 18)
-    t = np.clip((y - 18 - yy) / 180, 0, 1)
-    sm = np.exp(-((xx - x - 3 * t ** 2) / (1.2 + 5 * t)) ** 2) * (1 - t) ** 1.4 * 0.09
-    img[sl] += sm[..., None] * L((190, 180, 230))
-
-# ------------------------------------------------------------------ 3. the flat cliff top, lit by the fire
-def ground():
-    sl, xx, yy = grid(0, 470, W, H)
-    rr = np.interp(xx[0], np.arange(W) + 0.5, ridge(F2, np.arange(W) + 0.5))[None, :]
-    cov = np.clip((yy - rr - 6) * S + 0.5, 0, 1)
-    t = np.clip((yy - HOR) / (H - HOR), 0, 1)[..., None]
-    base = L((40, 32, 86)) * (1 - t) ** 1.2 + L((15, 12, 36)) * (1 - (1 - t) ** 1.2)
-    # faint wind ripples (perspective: wider when closer), broken up by noise
-    z = np.clip(yy - HOR + 6, 1, None)
-    ph = 520.0 / z ** 0.55 * 9 + 0.9 * np.sin(xx / 97.0 + yy / 61.0) + 0.6 * np.sin(xx / 37.0 - yy / 29.0)
-    nz = 0.5 + 0.5 * np.sin(xx / 53.0) * np.sin(yy / 17.0 + xx / 131.0)
-    rip = (0.5 + 0.5 * np.sin(ph * 2 * math.pi)) ** 4 * nz
-    alb = L((196, 162, 132))
-    I = fire_I(xx, yy, R=400, gain=1.7) * np.clip((yy - HOR) / 140, 0, 1)
-    Il = lamp_I(xx, yy, R=140, gain=0.5) * np.clip((yy - 640) / 80, 0, 1)
-    light = I[..., None] * WARM + Il[..., None] * LAMPC
-    col = base * (0.96 + 0.08 * rip[..., None]) + alb * light * (0.30 + 0.06 * rip[..., None])
-    comp(sl, col, cov)
-
+# ------------------------------------------------------------------ 1–3. environment: camp25_env.py
 def shadow_ellipse(cx, cy, rx, ry, amt, ang=0.0):
     sl, xx, yy = grid(cx - rx * 2.2, cy - ry * 2.2 - abs(math.sin(ang)) * rx * 2, cx + rx * 2.2, cy + ry * 2.2 + abs(math.sin(ang)) * rx * 2)
     ca, sa = math.cos(ang), math.sin(ang)
@@ -263,16 +181,19 @@ def light_sprite(rgb, a, xx, yy, fire_gain=1.0, lamp_gain=1.0, shadow=None, fire
     return out
 
 # ------------------------------------------------------------------ 4. horse + lantern
-def draw_horse(duck_alpha):
+def draw_horse(duck_alpha, duckbag):
     h = M.horse('3.183' if ASK else '5.3', flip=False)
     sl, rgb, a, xx, yy = place_sprite(h, HX, HY, HORSE_S)
     ys, xs = sl
-    # the duck's shadow thrown back onto the horse (fire is in front, low, to the right)
+    # the duck's shadow thrown back onto the horse's chest (round 24: fire in front, low, to the right)
     da = duck_alpha[ys, xs]
     cx, cy = (LF[0] - xs.start / S) * S, (LF[1] - ys.start / S) * S
     k = 1.25
     Mx = np.float32([[k, 0, cx * (1 - k) - 20 * S], [0, k, cy * (1 - k) - 12 * S]])
     sh = cv2.GaussianBlur(cv2.warpAffine(da, Mx, (da.shape[1], da.shape[0]), flags=cv2.INTER_LINEAR), (0, 0), 8 * S) * 0.8
+    # r25 续四: plus the ray-tested fire shadow of the duck + its bag (same test as the ground's long shadows, camp25_env):
+    # the horse stands in the bag's shadow, so its lower legs darken with the ground
+    sh = np.maximum(sh, cv2.GaussianBlur(camp25_env.billboard_shadow(duckbag, BAG[3] - 8, xx, yy, HY + 709 * HORSE_S), (0, 0), 2 * S) * 0.85)
     # ground shadows first (under the horse)
     k_ = HORSE_S
     for fx_ in (175, 232, 470, 556):
@@ -388,6 +309,118 @@ def draw_duck(d):
     out = light_sprite(rgb, a, xx, yy, fire_gain=1.0, lamp_gain=0.7, fire_dir=unit(1, 0.25), cool_rim=0.26, warm_rim=1.0, amb=1.0)
     comp(sl, out, a)
 
+# ------------------------------------------------------------------ 5b. camp gear: a half-empty waterskin on the saddle, a bedroll, firewood
+WOOD_BOX = (min(q[0] for q in WOOD) - 14, min(min(q[1], q[3]) for q in WOOD) - 14, max(q[2] for q in WOOD) + 14, max(max(q[1], q[3]) for q in WOOD) + 14)
+
+def roll_mask():
+    x0, y0, x1, y1 = ROLL
+    return mask_draw((x0 - 8, y0 - 8, x1 + 8, y1 + 8), rrect(x0, y0, x1, y1, (y1 - y0) / 2))
+
+def wood_draw(widen=0.0):
+    def fn(d, k, ox, oy):
+        for (ax, ay, bx, by, w) in WOOD:
+            ww = w + widen
+            d.line(tp([(ax, ay), (bx, by)], k, ox, oy), fill=255, width=max(1, int(ww * k)))
+            for (cx, cy) in ((ax, ay), (bx, by)):
+                q = tp([(cx - ww / 2, cy - ww / 2), (cx + ww / 2, cy + ww / 2)], k, ox, oy); d.ellipse([q[0], q[1]], fill=255)
+    return fn
+
+def full_alpha(sl, m):
+    A = np.zeros((HS, WS), np.float32); A[sl] = m
+    return A
+
+def draw_waterskin():
+    """a goatskin water bag hanging behind the saddle, half empty: it sags, with creases (the question is about thirst)"""
+    sx, sy = WSKIN
+    cx, top = sx - 4, sy + 16
+    body = [(cx - 7, top), (cx + 7, top), (cx + 19, top + 15), (cx + 33, top + 46), (cx + 34, top + 70), (cx + 25, top + 87), (cx + 4, top + 93),
+            (cx - 18, top + 89), (cx - 30, top + 74), (cx - 27, top + 52), (cx - 21, top + 40), (cx - 25, top + 26), (cx - 17, top + 14), (cx - 7, top + 9)]
+    box = (cx - 50, sy - 20, cx + 50, top + 110)
+    sl, xx, yy = grid(*box)
+    INK = L((30, 18, 12))
+    _, mstrap = mask_draw(box, lambda d, k, ox, oy: d.line(tp([(sx + 10, sy - 6), (cx + 2, top + 2)], k, ox, oy), fill=255, width=max(1, int(3.2 * k))))
+    comp(sl, INK, mstrap)
+    _, mo = mask_draw(box, poly(body))
+    comp(sl, INK, np.clip(dil(mo, 1.6), 0, 1))
+    I = fire_I(xx, yy); Il = lamp_I(xx, yy)
+    v = np.clip((yy - top) / 93, 0, 1)[..., None]
+    lit = L((134, 84, 48)) * (AMB + I[..., None] * WARM * 0.8 + Il[..., None] * LAMPC * 0.9) * (1.08 - 0.30 * v)
+    comp(sl, lit, mo)
+    # creases where the skin sags (half empty) + a worn highlight on the belly facing the lantern
+    _, mc = mask_draw(box, lambda d, k, ox, oy: [d.line(tp([(cx - 20 + 2 * i, top + 46 + 13 * i), (cx + 4, top + 52 + 13 * i), (cx + 26 - 3 * i, top + 47 + 13 * i)], k, ox, oy),
+                                                          fill=255, width=max(1, int(1.6 * k)), joint='curve') for i in range(3)])
+    comp(sl, INK * 1.0, mc * mo * 0.75)
+    hl = np.exp(-(((xx - cx - 16) / 9) ** 2 + ((yy - top - 58) / 16) ** 2)) * mo
+    img[sl] += (hl * 0.6)[..., None] * L((210, 160, 110)) * (0.3 + Il[..., None] * 0.8)
+    # neck: a cord tie and a wooden stopper
+    _, mn = mask_draw(box, rrect(cx - 7, top - 7, cx + 7, top + 4, 2))
+    comp(sl, L((70, 46, 28)) * (AMB + Il[..., None] * LAMPC * 0.8), mn)
+    _, mt = mask_draw(box, lambda d, k, ox, oy: d.line(tp([(cx - 9, top + 6), (cx + 9, top + 7)], k, ox, oy), fill=255, width=max(1, int(2.0 * k))))
+    comp(sl, L((200, 170, 120)) * (AMB + Il[..., None] * LAMPC), mt)
+    img[sl] += (rim(mo, (-0.3, -0.95), 2.0 * S) * mo * 0.22)[..., None] * L((170, 176, 255))      # cool skylight on the upper-left edge
+
+def draw_bedroll():
+    """a rolled wool blanket on the ground, strapped; the fire lights its right shoulder, the spiral end faces away"""
+    x0, y0, x1, y1 = ROLL
+    r = (y1 - y0) / 2
+    box = (x0 - 12, y0 - 12, x1 + 12, y1 + 12)
+    shadow_ellipse((x0 + x1) / 2, y1 - 1, (x1 - x0) / 2 + 8, 5, 0.55)
+    sl, mo = mask_draw(box, rrect(x0 - 2.5, y0 - 2.5, x1 + 2.5, y1 + 2.5, r + 2.5))
+    _, m = mask_draw(box, rrect(x0, y0, x1, y1, r))
+    _, xx, yy = grid(*box)
+    INK = L((28, 18, 14))
+    comp(sl, INK, mo)
+    I = fire_I(xx, yy); Il = lamp_I(xx, yy)
+    v = np.clip((yy - y0) / (y1 - y0), 0, 1)
+    u = np.clip((xx - x0) / (x1 - x0), 0, 1)
+    shade = (1.05 - 0.85 * np.abs(v - 0.32) ** 1.2 * 1.6) * (0.62 + 0.38 * u)   # a cylinder: lit on its upper flank, toward the fire (right)
+    shade = np.clip(shade, 0.18, 1.1)
+    base = np.broadcast_to(L((168, 128, 86)), xx.shape + (3,)).copy()
+    for uc, wdt, col in ((0.24, 0.03, (112, 52, 46)), (0.76, 0.03, (112, 52, 46)), (0.5, 0.018, (60, 60, 84))):
+        band = (np.abs(u - uc) < wdt)[..., None]
+        base = np.where(band, L(col), base)
+    light = AMB * 0.9 + I[..., None] * WARM * 0.85 + Il[..., None] * LAMPC * 0.4
+    comp(sl, base * light * shade[..., None], m)
+    for uc in (0.37, 0.63):                                                  # leather straps with a buckle
+        xs_ = x0 + uc * (x1 - x0)
+        _, ms = mask_draw(box, rrect(xs_ - 5, y0 - 1.5, xs_ + 5, y1 + 1.5, 2))
+        comp(sl, L((64, 40, 24)) * light * shade[..., None], ms)
+        _, mb = mask_draw(box, rrect(xs_ - 6, y0 + r * 0.55, xs_ + 6, y0 + r * 0.95, 1.5, outline=1.4))
+        comp(sl, L((220, 180, 110)) * light, mb * 0.8)
+    # the spiral end (away from the fire)
+    ex, ey, erx, ery = x0 + r * 0.5, (y0 + y1) / 2, r * 0.48, r * 0.92
+    _, me = mask_draw(box, lambda d, k, ox, oy: d.ellipse([tp([(ex - erx, ey - ery)], k, ox, oy)[0], tp([(ex + erx, ey + ery)], k, ox, oy)[0]], fill=255))
+    comp(sl, L((150, 112, 74)) * light * 0.75, me * m)
+    sp = [(ex + erx * 0.85 * (1 - a / 15) * math.cos(a), ey + ery * 0.85 * (1 - a / 15) * math.sin(a)) for a in np.linspace(0, 13, 60)]
+    _, msp = mask_draw(box, lambda d, k, ox, oy: d.line(tp(sp, k, ox, oy), fill=255, width=max(1, int(1.4 * k)), joint='curve'))
+    comp(sl, INK, msp * me * 0.8)
+    rw = rim(m, unit(1, -0.35), 3.0 * S) * m
+    img[sl] += (rw * np.clip(I, 0, 1.5))[..., None] * WARM * 0.5
+    img[sl] += (rim(m, (-0.2, -0.98), 1.6 * S) * m * 0.18)[..., None] * L((170, 176, 255))
+
+def draw_woodpile():
+    """dry tamarisk / poplar sticks by the fire, close enough to be lit hard: warm tops, dark undersides, pale cut ends"""
+    box = WOOD_BOX
+    sl, mo = mask_draw(box, wood_draw(3.0))
+    _, m = mask_draw(box, wood_draw(0.0))
+    _, xx, yy = grid(*box)
+    shadow_ellipse((box[0] + box[2]) / 2, max(max(q[1], q[3]) for q in WOOD) - 4, (box[2] - box[0]) / 2, 6, 0.5)
+    comp(sl, L((22, 14, 10)), mo)
+    I = fire_I(xx, yy)
+    v = np.clip((yy - box[1]) / (box[3] - box[1]), 0, 1)[..., None]
+    comp(sl, L((62, 42, 28)) * (AMB * 0.8 + I[..., None] * WARM * 0.45) * (1.1 - 0.4 * v), m)
+    # each stick: a lit top edge, a pale cut end on the end nearer the fire
+    for (ax, ay, bx, by, w) in WOOD:
+        dx, dy = bx - ax, by - ay; n = math.hypot(dx, dy); nx, ny = -dy / n, dx / n
+        if ny > 0: nx, ny = -nx, -ny
+        _, mt = mask_draw(box, lambda d, k, ox, oy: d.line(tp([(ax + nx * w * 0.28, ay + ny * w * 0.28), (bx + nx * w * 0.28, by + ny * w * 0.28)], k, ox, oy),
+                                                          fill=255, width=max(1, int(w * 0.32 * k))))
+        comp(sl, L((150, 102, 62)) * (AMB * 0.6 + I[..., None] * WARM * 0.75), mt * m * 0.7)
+        if w < 15: continue                                                   # cut ends only on the two thick logs
+        ex, ey = (ax, ay) if math.hypot(ax - FIRE[0], ay - FIRE[1]) < math.hypot(bx - FIRE[0], by - FIRE[1]) else (bx, by)
+        _, me = mask_draw(box, lambda d, k, ox, oy: d.ellipse([tp([(ex - w * 0.3, ey - w * 0.38)], k, ox, oy)[0], tp([(ex + w * 0.3, ey + w * 0.38)], k, ox, oy)[0]], fill=255))
+        comp(sl, L((176, 140, 96)) * (AMB * 0.6 + I[..., None] * WARM * 0.6), me * 0.9)
+
 # ------------------------------------------------------------------ 6. the fire
 def rot_rect(cx, cy, L_, T_, ang, r):
     pts = []
@@ -409,15 +442,17 @@ def tongue(cx, by, w, h, sway, ph=0.0, n=48):
     base = [(cx + 0.5 * w * math.cos(math.pi * k / 16), by + 0.3 * w * math.sin(math.pi * k / 16)) for k in range(17)]
     return left[::-1] + base + right
 
+STONES = []                                 # the fire ring: (x, y, w, h, angle, sin a); also throws short shadows (camp25_env)
+for i in range(9):
+    a = 2 * math.pi * i / 9 + 0.35
+    STONES.append((FIRE[0] + 128 * math.cos(a), FIRE[1] + 2 + 26 * math.sin(a), 46 + 9 * math.sin(i * 2.3), 30 + 5 * math.cos(i * 1.7), 8 * math.sin(i * 3.1), math.sin(a)))
+
 def draw_fire():
     fx, fy = FIRE
     box = (fx - 200, fy - 260, fx + 200, fy + 50)
     _, xx, yy = grid(*box)
     I = fire_I(xx, yy, R=150, gain=3.6)
-    stones = []
-    for i in range(9):
-        a = 2 * math.pi * i / 9 + 0.35
-        stones.append((fx + 128 * math.cos(a), fy + 2 + 26 * math.sin(a), 46 + 9 * math.sin(i * 2.3), 30 + 5 * math.cos(i * 1.7), 8 * math.sin(i * 3.1), math.sin(a)))
+    stones = STONES
     def draw_stones(front):
         for (sx, sy, sw, shh, sa, s) in stones:
             if (s > 0) != front: continue
@@ -488,13 +523,18 @@ def sparks(n=36):
         blob(x, y, 4.0, col, amp * 0.22)
 
 def smoke():
-    sl, xx, yy = grid(760, 160, 1400, 720)
-    t = np.clip((700 - yy) / 520, 0, 1)
-    cx = FIRE[0] - 10 - 240 * t ** 1.6 + 26 * np.sin(t * 7)
-    wdt = 24 + 140 * t
-    n = 0.6 + 0.4 * np.sin(yy / 23 + xx / 51) * np.sin(yy / 37 - xx / 29)
-    s = np.exp(-((xx - cx) / wdt) ** 2) * (1 - t) ** 0.8 * t ** 0.3 * 0.05 * n
-    img[sl] += s[..., None] * L((176, 160, 214))
+    """the fire's smoke, carried left by the wind (r25 续四 第 3 步; the beacons' smoke, the scarf and the sand go the same way):
+    thin where the question flies over the fire, clearer higher up where it bends; warm at the base, lit by the flames"""
+    sl, xx, yy = grid(560, 60, 1420, 760)
+    t = np.clip((740 - yy) / 660, 0, 1)
+    cx = FIRE[0] - 6 - 420 * t ** 1.6 + 14 * np.sin(t * 7.3) + 6 * np.sin(t * 17.1 + 1.0)
+    wd = 7 + 55 * t ** 0.9
+    along = 0.65 + 0.2 * np.sin(t * 23.0 + 0.4) + 0.15 * np.sin(t * 41.0 + 2.1)      # puffs along the plume (not a grid)
+    across = 1 + 0.25 * np.sin((xx - cx) / (wd * 0.6) + t * 11)                     # a little curl across it
+    band = 1 - 0.75 * np.exp(-((yy - 510) / 95) ** 2)                              # thin where the question flies over the fire
+    s = np.exp(-((xx - cx) / wd) ** 2) * (1 - t) ** 1.1 * np.clip(t * 5, 0, 1) ** 0.6 * 0.22 * along * across * band
+    warm = np.exp(-t / 0.15)[..., None]
+    img[sl] += s[..., None] * (L((176, 160, 214)) * (1 - warm) + L((255, 176, 120)) * warm * 0.9)
 
 # ------------------------------------------------------------------ 7. the user (right foreground): box-style back, hood + scarf, never the face
 def squircle(x0, y0, x1, y1, n=4.2, m=120, top_pinch=0.0):
@@ -531,7 +571,15 @@ def draw_user():
     mts = mts * mt
     # scarf: a thick roll around the neck + a short tail over the left shoulder blade (the side toward the fire)
     roll = squircle(hx0 - 22, hy1 - 34, hx1 + 18, hy1 + 40, n=3.0)
-    tail = [(hx0 + 20, hy1 + 18), (hx0 + 86, hy1 + 26), (hx0 + 80, hy1 + 96), (hx0 + 66, hy1 + 140), (hx0 + 46, hy1 + 131), (hx0 + 27, hy1 + 144), (hx0 + 10, hy1 + 134), (hx0 + 14, hy1 + 70)]
+    # r25 续四 第 3 步: the tail streams out to the left in the wind (like the smoke and the blowing sand), twisting, frayed at the end
+    us = np.linspace(0, 1, 26)
+    cxs = hx0 - 14 - 150 * us
+    cys = hy1 + 4 - 22 * us ** 1.3 + 9 * np.sin(us * 2.8 * math.pi) * us
+    hw = 13 * (1 - 0.35 * us) + 2.5 * np.sin(us * 3 * math.pi)
+    gx_, gy_ = np.gradient(cxs), np.gradient(cys); nn_ = np.hypot(gx_, gy_); nx_, ny_ = -gy_ / nn_, gx_ / nn_
+    tail = [(cxs[i] + nx_[i] * hw[i], cys[i] + ny_[i] * hw[i]) for i in range(len(us))] + \
+           [(cxs[-1] - 15, cys[-1] - 11), (cxs[-1] - 5, cys[-1] - 1), (cxs[-1] - 17, cys[-1] + 9)] + \
+           [(cxs[i] - nx_[i] * hw[i], cys[i] - ny_[i] * hw[i]) for i in range(len(us) - 1, -1, -1)]
     _, mr = mask_draw(box, poly(roll))
     _, mtl = mask_draw(box, poly(tail))
     allm = np.clip(np.maximum.reduce([mh, mhs, mt, mr, mtl]), 0, 1)
@@ -566,32 +614,6 @@ def draw_user():
     P = cv2.GaussianBlur(img[sl], (0, 0), sg)
     Ab = cv2.GaussianBlur(A, (0, 0), sg)
     img[sl] = bg * (1 - Ab[..., None]) + P
-
-# ------------------------------------------------------------------ 8. foreground: cliff-edge sand + camel thorn, defocused
-def foreground():
-    box = (-40, 860, 800, H + 40)
-    sl, xx, yy = grid(*box)
-    def fn(d, k, ox, oy):
-        pts = [(-40, 1046)] + [(x, 1036 - 28 * math.exp(-((x - 210) / 180) ** 2) - 5 * math.sin(x / 57)) for x in range(-40, 801, 16)] + [(800, H + 40), (-40, H + 40)]
-        d.polygon(tp(pts, k, ox, oy), fill=255)
-        r = np.random.default_rng(7)
-        for cx, cy, sc in ((96, 1010, 1.0), (262, 1020, 0.8), (500, 1040, 0.55)):
-            for j in range(30):
-                a = math.radians(-90 + r.normal(0, 40))
-                ln = sc * r.uniform(40, 120)
-                x1, y1 = cx + math.cos(a) * ln, cy + math.sin(a) * ln
-                d.line(tp([(cx, cy), (x1, y1)], k, ox, oy), fill=255, width=max(1, int(3.0 * sc * k)))
-                for q in range(3):
-                    u = r.uniform(0.3, 0.9); bx, by = cx + (x1 - cx) * u, cy + (y1 - cy) * u
-                    b = a + r.choice([-1, 1]) * r.uniform(0.5, 1.0)
-                    d.line(tp([(bx, by), (bx + math.cos(b) * ln * 0.22, by + math.sin(b) * ln * 0.22)], k, ox, oy), fill=255, width=max(1, int(2.0 * sc * k)))
-    _, m = mask_draw(box, fn)
-    m = cv2.GaussianBlur(m, (0, 0), 2.6 * S)
-    I = fire_I(xx, yy)
-    rw = rim(m, unit(1, -0.4), 3 * S) * m
-    col = L((12, 10, 26)) + (I * 0.04)[..., None] * WARM
-    comp(sl, col, m)
-    img[sl] += (rw * I * 0.25)[..., None] * WARM
 
 # ------------------------------------------------------------------ 9. text
 def glyph_patch(ch, size, angle=0.0):
@@ -743,34 +765,66 @@ def draw_bubble():
     return beads, cursor
 
 # ================================================================== build
-sky()
-dune_layer(F0, (70, 57, 136), (60, 49, 120), (150, 140, 222), 1.3, band=70)
-dune_layer(F1, (56, 45, 116), (48, 39, 102), (140, 130, 212), 1.4)
-beacon(1876, 1.0); beacon(1210, 0.75)
-dune_layer(F2, (47, 38, 100), (40, 32, 88), (122, 112, 196), 1.2)
-ground()
-smoke()
-print('bg %.1fs' % (time.time() - t0), flush=True)
+# the characters that block the firelight (billboards at their feet's depth): the horse, the duck + its saddle bag
 duck = duck_sprite()
 _sl, _rgb, _a, _x, _y = place_sprite(duck, DX0, DY0, DUCK_S)
 duck_alpha = np.zeros((HS, WS), np.float32); duck_alpha[_sl] = _a
-del _rgb, _x, _y
-draw_horse(duck_alpha)
-del duck_alpha
-draw_lantern()
-draw_bag()
-draw_duck(duck)
+_sl, _rgb, _ah, _x, _y = place_sprite(M.horse('3.183' if ASK else '5.3', flip=False), HX, HY, HORSE_S)
+horse_alpha = np.zeros((HS, WS), np.float32); horse_alpha[_sl] = _ah
+_slb, _mb = mask_draw((BAG[0] - 16, BAG[1] - 16, BAG[2] + 30, BAG[3] + 16), rrect(BAG[0] - 5, BAG[1] - 3, BAG[2] + 19, BAG[3] + 5, 30))
+duckbag = duck_alpha.copy(); duckbag[_slb] = np.maximum(duckbag[_slb], _mb)
+del _rgb, _x, _y, _ah, _mb
+if os.environ.get('CAMP_LAYERS'):
+    camp25_env.LAYER_BG, camp25_env.LAYER_DIR, camp25_env.LAYER_TAG = float(os.environ.get('BG', '0')), os.environ['CAMP_LAYERS'], WHICH
+roll_alpha = full_alpha(*roll_mask())
+wood_alpha = full_alpha(*mask_draw(WOOD_BOX, wood_draw(0.0)))
+ENV = camp25_env.build(img, EM, S, rng, WHICH, hor=HOR, lf=LF, lamp=LAMP, stars=(STAR2, STAR7), star_k=0.42 if ASK else 0.62,
+                       occluders=[(horse_alpha, HY + 709 * HORSE_S), (duckbag, BAG[3] - 8), (roll_alpha, ROLL[3] - 2), (wood_alpha, 990)],
+                       stones=[q[:4] for q in STONES])
+del roll_alpha, wood_alpha
+del horse_alpha
+if os.environ.get('CAMP_DUMP_ENV') and camp25_env.LAYER_BG is None:
+    np.save('/data/ch2_concept/out24/camp_%s_env.npy' % WHICH, cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA))
+    for k in ('pid', 'sh', 'dist'):
+        np.save('/data/ch2_concept/out24/camp_%s_%s.npy' % (WHICH, k), ENV[k][S // 2::S, S // 2::S])
+group = camp25_env.group
+with group('smoke'):
+    smoke()
+if os.environ.get('CAMP_DUMP_ENV') and camp25_env.LAYER_BG is None:
+    np.save('/data/ch2_concept/out24/camp_%s_envsmoke.npy' % WHICH, cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA))
+print('bg %.1fs' % (time.time() - t0), flush=True)
+with group('horse'):
+    draw_horse(duck_alpha, duckbag)
+    draw_waterskin()
+    draw_lantern()
+del duck_alpha, duckbag
+with group('duck'):
+    draw_bag()
+    draw_duck(duck)
+with group('bedroll'):
+    draw_bedroll()
 print('chars %.1fs' % (time.time() - t0), flush=True)
-draw_fire()
-sparks()
+with group('fire'):
+    draw_fire()
+with group('wood'):
+    draw_woodpile()
+with group('sparks'):
+    sparks()
 print('fire %.1fs' % (time.time() - t0), flush=True)
 info = {'which': WHICH, 'eye': EYE, 'lamp': LAMP, 'star2': STAR2, 'star7': STAR7, 'fire': FIRE, 'user': USER, 'duck_cx': DUCK_CX, 'duck_box': DUCK_BOX,
-        'duck_top': DY0, 'horse': (HX, HY, HX + 778 * HORSE_S, HY + 709 * HORSE_S), 'bag': BAG, 'arc': ARC, 'bubble': BUB}
-if ASK: info['glyphs'], info['cursor'] = draw_question()
-else:
-    b, c = draw_bubble(); info['beads'] = b; info['cursor'] = c
-draw_user()
-foreground()
+        'duck_top': DY0, 'horse': (HX, HY, HX + 778 * HORSE_S, HY + 709 * HORSE_S), 'bag': BAG, 'arc': ARC, 'bubble': BUB,
+        'env': {k: v for k, v in ENV.items() if k not in ('pid', 'sh', 'dist')}, 'waterskin': WSKIN, 'roll': ROLL, 'wood': WOOD_BOX}
+with group('text'):
+    if ASK: info['glyphs'], info['cursor'] = draw_question()
+    else:
+        b, c = draw_bubble(); info['beads'] = b; info['cursor'] = c
+with group('user'):
+    draw_user()
+if camp25_env.LAYER_BG is not None:
+    json.dump(info, open(os.environ['CAMP_LAYERS'] + '%s_info.json' % WHICH, 'w', encoding='utf-8'), ensure_ascii=False,
+              default=lambda o: o.tolist() if hasattr(o, 'tolist') else float(o))
+    print('layers done %.1fs' % (time.time() - t0))
+    sys.exit(0)
 print('text/user %.1fs' % (time.time() - t0), flush=True)
 
 # ------------------------------------------------------------------ bloom, tone, grain

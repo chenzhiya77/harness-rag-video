@@ -58,7 +58,7 @@ python3 reveal25.py && python3 reveal25_notes.py                     # F8r 0:52.
 F8r 分两步：`reveal25.py` 出 `out25/reveal_raw.png`（1920×1080，不带字）和 `reveal_info.json`（批注用的屏幕坐标），`reveal25_notes.py` 加字幕、标签和批注，`ch2_F8r(_clean).jpg` 写到 `out25/` 并拷到 `concept/ch2/out/`。
 远景单独调色：`PYTHONPATH=. python3 tools8/band10.py 1.0 v10 160 480 [k_amb=0.19 …]` → `/tmp/ex/band_v10.png`（只渲天空 + 远景带，约 15 s）。
 
-### 第二章 0–6 s / 58–68 s 关键帧（第 24 轮：F0、F0b、F9 – F12；1920×1080）
+### 第二章 0–6 s / 58–68 s 关键帧（第 24 轮：F0、F0b、F9 – F12；1920×1080；F0b / F11 的环境第 25 轮重做）
 
 ```bash
 cd harness-rag-opening
@@ -69,8 +69,10 @@ GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend SC
 GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end
 cd ../ch2_concept
 python3 bookend24_notes.py                                            # → ch2_F0_open、ch2_F12_end
-python3 camp24.py ask && python3 camp24.py answer                     # 篝火帧（默认 S=2）
+python3 camp24.py ask && python3 camp24.py answer                     # 篝火帧（默认 S=2；环境在 camp25_env.py：沙海、烽燧、光池和长影、崖沿缺口）
 python3 camp24_notes.py ask && python3 camp24_notes.py answer         # → ch2_F0b_ask、ch2_F11_answer
+python3 camp25_layers.py ask                                          # 拆成 2.5D 用的 13 层 → out24/layers/（并和整帧比对）
+python3 camp25_parallax.py ask 3 0.4 30                               # 3 秒前推视差测试（要 ffmpeg）→ out24/layers/ask_parallax.mp4
 python3 return24.py breach && python3 return24.py stars && python3 return24_notes.py   # → ch2_F9_breach、ch2_F10_stars（S=2 时约 30 s / 6 s）
 ```
 
