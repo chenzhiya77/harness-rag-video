@@ -129,6 +129,18 @@ def pond9(seed=7):
     W['decals'] = dec
     return W
 
+LOTUS_R25 = np.array([0.052, YS + 0.78, 8.743])     # 1.7 m from 玄奘's leaf centre (-1.25, 7.65), bearing -60 deg in m8's (s, l)
+def move_lotus(W, top=LOTUS_R25):
+    """r25: F8w / F8m put 玄奘's pink lotus just outside its leaf's rim (1.7 m from the centre, as F7; bearing -60 deg where F7 has
+    -17: a cheat, so that the shots looking toward the moon show it whole beside the leaf instead of behind it). Its stalk leans
+    over from the same 藕 node. The underwater frames (F8a, F8b, F8r) keep pond9()'s lotus (0.8 m out), so they stay as delivered."""
+    old = W['flowers'][0]
+    st = [s for s in W['stems'] if s.get('mat') == 3 and np.allclose(s['P'][-1], old)][0]
+    t = np.linspace(0, 1, len(st['P']))[:, None]
+    st['P'] = st['P'] + (np.asarray(top, float) - old)[None] * (t * t * (3 - 2 * t))
+    W['flowers'][0] = np.asarray(top, float)
+    return W
+
 # ---------------------------------------------------------------- capsule table
 def cap_table(W):
     PA, PB, R, own, mat, S0, S1 = [], [], [], [], [], [], []

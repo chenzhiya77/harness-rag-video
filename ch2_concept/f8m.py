@@ -22,11 +22,11 @@ from notes8 import Notes
 SS = float(sys.argv[1]) if len(sys.argv) > 1 else 0.5
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'out9/f8m_test'
 T_KEY = 47.3
-BASE_V = 1                                   # bump when the cached base render changes
+BASE_V = 2                                   # bump when the cached base render changes (2: r25, the lotus moved)
 t0 = time.time()
 Wd, H0 = int(1920 * SS), int(1080 * SS); sc = k = Wd / 1920
 P_['moon'] = 5.5; P_['amb'] = 11.0
-W = pond9(); TX = textures()
+W = move_lotus(pond9()); TX = textures()             # r25: the pink lotus just outside 玄奘's leaf (uw9r.move_lotus)
 
 def sl2uw(P):
     P = np.atleast_2d(np.asarray(P, float)); xz = m8.UW_LEAF + P[:, :1] * m8._f - P[:, 1:2] * m8._lft
@@ -135,20 +135,20 @@ print('玄奘 leaf', np.round(leaf_s / k), ' bird', np.round(bird_s / k, 1), 'd 
 
 # ---- lotus flowers on their stalks (玄奘's pink lotus with the golden pod; the rest pale / buds) - as F8w
 hero_xy = None
-for i, top in enumerate(W['flowers']):
-    top = np.asarray(top, float)
+for i in sorted(range(len(W['flowers'])), key=lambda j: -float(np.linalg.norm(np.asarray(W['flowers'][j], float) - cam.pos))):
+    top = np.asarray(W['flowers'][i], float)        # far to near: the buds behind the (r25: bigger) lotus don't cover it
     s_, z_ = P2(top); sx_, sy_ = s_[0]
     if z_[0] < 0.5 or not (-80 * k < sx_ < Wd + 80 * k) or not (0 < sy_ < H0 + 40 * k): continue
     d = float(np.linalg.norm(top - cam.pos)); hero = (i == 0)
-    Hpx = (0.55 if hero else 0.40) * cam.F / d
+    Hpx = (0.88 if hero else 0.40) * cam.F / d      # r25: the pink lotus x1.6 (0.55 -> 0.88 m tall), F7's size against the leaf
     if Hpx < 3.5 * k: continue
     c, a, g, anc, sz = lotus_side(Hpx, seed=1 + i, glow=1.0 if hero else 0.35, pale=0.0 if hero else 0.55, bud=(not hero and i % 3 == 1))
     add = GOLD[None, None] * (cv2.GaussianBlur(g, (0, 0), max(1.0, 0.08 * Hpx)) * 0.30)[..., None] if hero else None
-    paste_sprite(hdr, c, a, sx_ - anc[0], sy_ - anc[1], Tbuf=TA, depth=d - 0.08, mul=0.34 if hero else 0.13, add=add)
+    paste_sprite(hdr, c, a, sx_ - anc[0], sy_ - anc[1], Tbuf=TA, depth=d - 0.08, mul=0.5 if hero else 0.13, add=add)
     if hero:
         hero_xy = (sx_, sy_ - 0.5 * Hpx)
         add_gauss(hdr, hero_xy[0], hero_xy[1], 0.6 * Hpx, GOLD, 0.05)
-        add_gauss(hdr, hero_xy[0], hero_xy[1], 2.4 * Hpx, GOLD, 0.008)
+        add_gauss(hdr, hero_xy[0], hero_xy[1], 1.4 * Hpx, GOLD, 0.008)   # r25: halo hugs the flower
         for j in range(16):
             q = (hero_xy[0] + rng.normal(0, 0.35 * Hpx), hero_xy[1] - abs(rng.normal(0, 0.9 * Hpx)) - 0.2 * Hpx)
             add_gauss(hdr, q[0], q[1], 0.6 * k, GOLD, rng.uniform(0.15, 0.7))

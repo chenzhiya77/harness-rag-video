@@ -20,17 +20,18 @@ t0 = time.time()
 Wd, H0 = int(1920 * SS), int(1080 * SS); sc = k = Wd / 1920
 P_['moon'] = 5.5; P_['amb'] = 11.0
 CP = (2.2, 1.6); YAW, PITCH, VF = 7.0, -12.0, 90.0
-W = pond9(); TX = textures()
+W = move_lotus(pond9()); TX = textures()             # r25: the pink lotus just outside 玄奘's leaf (uw9r.move_lotus)
 camA = make_cam((CP[0], YS + 0.10, CP[1]), YAW, PITCH, VF, Wd, H0)
 camU = make_cam((CP[0], YS - 0.05, CP[1]), YAW, PITCH, VF, Wd, H0)
 XC = np.array([-0.25, 0.30, 5.6])
 opt = dict(faces={0: face_leak(amt=0.30)}, lamps=[], xflow=0.6, stem_rim=0.5, xstem=0.9, label_em=0.6, spot=(XC, 0.62, 1.5, 3.0))
 ctx = make_ctx(W, TX, opt)
-if not os.path.exists('/tmp/f9w_A_%d.npy' % Wd) or not os.path.exists('/tmp/f9w_U_%d.npy' % Wd):
-    os.system('python3 f9w_base.py %s' % SS)
-hdrU = np.load('/tmp/f9w_U_%d.npy' % Wd).astype(np.float32); hdrA = np.load('/tmp/f9w_A_%d.npy' % Wd).astype(np.float32)
-TA = np.load('/tmp/f9w_TA_%d.npy' % Wd)
-with open('/tmp/f9w_tr_%d.pkl' % Wd, 'rb') as f: tr = pickle.load(f)
+CV = 2                                         # base cache version, as f9w_base.py (2: r25, the lotus moved)
+if not os.path.exists('/tmp/f9w_A%d_%d.npy' % (CV, Wd)) or not os.path.exists('/tmp/f9w_U%d_%d.npy' % (CV, Wd)):
+    os.system('"%s" f9w_base.py %s' % (sys.executable, SS))      # the running Python (python3 may not be it, e.g. on Windows)
+hdrU = np.load('/tmp/f9w_U%d_%d.npy' % (CV, Wd)).astype(np.float32); hdrA = np.load('/tmp/f9w_A%d_%d.npy' % (CV, Wd)).astype(np.float32)
+TA = np.load('/tmp/f9w_TA%d_%d.npy' % (CV, Wd))
+with open('/tmp/f9w_tr%d_%d.pkl' % (CV, Wd), 'rb') as f: tr = pickle.load(f)
 print('loaded %.1fs' % (time.time() - t0), flush=True)
 tr['fogN_d'] = 2.1; tr['fogN'] = fog_at(tr, 2.1)
 
@@ -69,21 +70,21 @@ def splat_e(L, x, y, sx_, sy_, ang, amp):
 # ======================================================================== AIR HALF (F7 continued)
 # ---- lotus flowers on their stalks (玄奘's pink lotus with the golden pod; the rest pale / buds)
 hero_xy = None
-for i, top in enumerate(W['flowers']):
-    top = np.asarray(top, float)
+for i in sorted(range(len(W['flowers'])), key=lambda j: -float(np.linalg.norm(np.asarray(W['flowers'][j], float) - camA.pos))):
+    top = np.asarray(W['flowers'][i], float)        # far to near: the buds behind the (r25: bigger) lotus don't cover it
     s_, z_ = P2(camA, top); sx_, sy_ = s_[0]
     if z_[0] < 0.5 or not (-80 * k < sx_ < Wd + 80 * k) or not (0 < sy_ < yw(sx_)): continue
     d = float(np.linalg.norm(top - camA.pos)); hero = (i == 0)
     if not hero and abs(sx_ - Es[0]) < 150 * k: continue
-    Hpx = (0.55 if hero else 0.40) * camA.F / d
+    Hpx = (0.88 if hero else 0.40) * camA.F / d      # r25: the pink lotus x1.6 (0.55 -> 0.88 m tall), F7's size against the leaf
     if Hpx < 3.5 * k: continue
     c, a, g, anc, sz = lotus_side(Hpx, seed=1 + i, glow=1.0 if hero else 0.35, pale=0.0 if hero else 0.55, bud=(not hero and i % 3 == 1))
     add = GOLD[None, None] * (cv2.GaussianBlur(g, (0, 0), max(1.0, 0.08 * Hpx)) * 0.30)[..., None] if hero else None
-    paste_sprite(hdrA, c, a, sx_ - anc[0], sy_ - anc[1], Tbuf=TA, depth=d - 0.08, mul=0.34 if hero else 0.13, add=add)
+    paste_sprite(hdrA, c, a, sx_ - anc[0], sy_ - anc[1], Tbuf=TA, depth=d - 0.08, mul=0.5 if hero else 0.13, add=add)
     if hero:
         hero_xy = (sx_, sy_ - 0.5 * Hpx)
         add_gauss(hdrA, hero_xy[0], hero_xy[1], 0.6 * Hpx, GOLD, 0.05)
-        add_gauss(hdrA, hero_xy[0], hero_xy[1], 2.4 * Hpx, GOLD, 0.008)
+        add_gauss(hdrA, hero_xy[0], hero_xy[1], 1.4 * Hpx, GOLD, 0.008)   # r25: halo hugs the flower
         for j in range(16):
             splat(hdrA[..., 0], 0, 0, 1, 0)   # (no-op keeps rng order stable)
             q = (hero_xy[0] + rng.normal(0, 0.35 * Hpx), hero_xy[1] - abs(rng.normal(0, 0.9 * Hpx)) - 0.2 * Hpx)
@@ -496,7 +497,7 @@ _v = np.asarray(S8.FIRE, float) - m8.uw2sl(np.asarray(camA.pos, float))
 _az = math.radians(-math.degrees(math.atan2(_v[1], _v[0])) - 10.0); _el = math.atan2(_v[2], math.hypot(_v[0], _v[1]))
 fire_s = PA(camA.pos + 60.0 * np.array([math.cos(_el) * math.sin(_az), math.sin(_el), math.cos(_el) * math.cos(_az)]))
 print('fire on screen', np.round(np.asarray(fire_s) / k, 1))
-N.note((fire_s[0], fire_s[1] + 1 * k), (930 * k, 305 * k), ['鸣沙山脊上的篝火 = 开场的营地', '月亮刚升过沙脊，坡面背光'])
+N.note((fire_s[0], fire_s[1] + 1 * k), (1000 * k, 118 * k), ['鸣沙山脊上的篝火 = 开场的营地', '月亮刚升过沙脊，坡面背光'], attach='b')   # r25: above the moon, clear of the lotus
 lab = N.apply(lab)
 save(lab, OUT + '_labeled.png')
 print('done %.1fs' % (time.time() - t0))

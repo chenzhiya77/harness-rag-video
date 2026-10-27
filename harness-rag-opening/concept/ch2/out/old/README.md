@@ -10,13 +10,15 @@
 | `ch2_F6_curve_v1.png` | 俯仰角 / 高度曲线 | 第 7 轮 | `ch2_F6_curve.png`（26–40 s 镜头曲线） |
 | `ch2_F6b_crescent.jpg` | F6b · 0:30 出云 1/9（月牙泉，水面实测约 6%） | 第 11–12 轮：改成河湾 | `ch2_F6b_bend.jpg` |
 | `ch2_F6c_crescent.jpg` | F6c · 0:33 3/4 交棒（月牙泉，水面实测约 45%） | 第 11–12 轮：改成河湾 | `ch2_F6c_bend.jpg` |
-| `ch2_F8.jpg` | 第一版 F8 · 0:54 莲根殿堂（一节藕里每孔一页 Wiki） | 第 15 轮：改成一叶一藕一页 | `ch2_F8w_v11.svg`、`ch2_F8a_v9.jpg`、`ch2_F8b_v9.jpg` |
+| `ch2_F8.jpg` | 第一版 F8 · 0:54 莲根殿堂（一节藕里每孔一页 Wiki） | 第 15 轮：改成一叶一藕一页 | `ch2_F8w_v12.svg`、`ch2_F8a_v9.jpg`、`ch2_F8b_v9.jpg` |
 | `ch2_F8a_v8.jpg` | F8a · 0:52 入殿（藕全部闭合，鸟准备啄开） | 第 16 轮：藕原本就切好，水下换成鱼 | `ch2_F8a_v9.jpg` |
 | `ch2_F8b_v8.jpg` | F8b · 0:54 开藕（鸟啄断，断面转向镜头） | 第 16 轮 | `ch2_F8b_v9.jpg` |
-| `ch2_F8w_v9.jpg`、`ch2_F8w_v9_clean.jpg` | F8w · 0:49.5 入水（远景是低矮远山） | 第 17 轮：远景换成鸣沙山沙脊 + 篝火 | `ch2_F8w_v11.svg`、`ch2_F8w_v11_clean.svg`（中间经过 v10） |
+| `ch2_F8w_v9.jpg`、`ch2_F8w_v9_clean.jpg` | F8w · 0:49.5 入水（远景是低矮远山） | 第 17 轮：远景换成鸣沙山沙脊 + 篝火 | `ch2_F8w_v12.svg`、`ch2_F8w_v12_clean.svg`（中间经过 v10、v11） |
 | `ch2_F8_curve_v6.svg`、`ch2_F8_layout_v6.svg` | 40–58 s 镜头曲线 / 机位布局（v6：鸟先朝月亮飞，在顶点的 0.2× 慢放里半空掉头约 155°；47.3 镜头离叶 11.4 m）。原图是 PNG（在 git 历史里），这里缩到 2/3、转成 JPEG 包进 SVG | 第 18 轮：顶点改「一弧掠月」 | `ch2_F8_curve.svg`、`ch2_F8_layout.svg` |
 | `ch2_F7.jpg` | F7 · 0:40 荷塘蔓延（改河湾之前的平面贴图：叶子铺满全画面、一片挨一片，光在相接处跳到下一片；鸟半张翅，大粉荷在「玄奘」右上） | 第 25 轮：照预演 40 s 的机位、叶子和关系网按河湾重出 | `ch2_F7_bend.jpg`、`ch2_F7_bend_clean.jpg` |
 | `ch2_F7_bend_v1.jpg` | F7 · 0:40 按河湾重出的第一版（照预演布局，光和色也照预演：中间调一大片、中心一团没有来源的光晕、荷花约 0.5 m） | 第 25 轮（续二）：光、色、大小按关键帧重做（暗水、叶与水靠明暗分开、有形状的光、荷花当第二焦点） | `ch2_F7_bend.jpg`、`ch2_F7_bend_clean.jpg` |
-| `ch2_F8w_v10.svg`、`ch2_F8w_v10_clean.svg` | F8w · 0:49.5 入水（v10：金色轨迹从「玄奘」叶起飞，绕过月亮兜一圈再回钩进鸟尾；鸟朝右下扎）。原图是 1920×1080 JPEG（在 git 历史里），这里缩到 2/3 包进 SVG | 第 19 轮：轨迹改成 m8 的一弧（从叶直上出画，顶点在画外，再斜着落进鸟尾），鸟改朝左下 | `ch2_F8w_v11.svg`、`ch2_F8w_v11_clean.svg` |
+| `ch2_F8w_v10.svg`、`ch2_F8w_v10_clean.svg` | F8w · 0:49.5 入水（v10：金色轨迹从「玄奘」叶起飞，绕过月亮兜一圈再回钩进鸟尾；鸟朝右下扎）。原图是 1920×1080 JPEG（在 git 历史里），这里缩到 2/3 包进 SVG | 第 19 轮：轨迹改成 m8 的一弧（从叶直上出画，顶点在画外，再斜着落进鸟尾），鸟改朝左下 | `ch2_F8w_v12.svg`、`ch2_F8w_v12_clean.svg`（中间经过 v11） |
+| `ch2_F8w_v11.svg`、`ch2_F8w_v11_clean.svg` | F8w · 0:49.5 入水（v11：粉荷离叶心 0.8 m，在斜着的「玄奘」立叶下面，只露出一半左右）。缩到 2/3 包进 SVG | 第 25 轮（续三）：粉荷挪到叶沿外 1.7 m、放大一档 | `ch2_F8w_v12.svg`、`ch2_F8w_v12_clean.svg` |
+| `ch2_F8m_v1.svg`、`ch2_F8m_v1_clean.svg` | F8m · 0:47.3 顶点（粉荷在立叶后面，只露出约四成）。缩到 2/3 包进 SVG | 第 25 轮（续三）：同上 | `ch2_F8m.svg`、`ch2_F8m_clean.svg` |
 
-旧版对应的脚本：`frames3.py`（旧 F7：`python3 frames3.py F7 1.0`，输出到 `ch2_concept/out/ch2_F7.jpg`）、F7 按河湾第一版（检出提交 e759b68 的 `f7bend25.py`、`f7bend25_notes.py` 再跑）、`frames6.py`（F6a、F6b 的 v1）、`curve6.py`（v1 曲线）、`frames7.py`（月牙泉版）、`frames4.py`（第一版 F8）；F8w v9 用 `F8W_V9=1 python3 f9w_base.py 1.333` 去掉鸣沙山重出（输出到 `ch2_concept/out9/`）。v6 的曲线 / 布局图要重出，就检出 v6 的 `m8.py` / `curve8.py` / `layout8.py`（提交 06cec60）再跑；F8w v10 就检出提交 b6c8510 的 `f9w.py` 再跑（输出到 `ch2_concept/out9/`）。重新渲染时会直接输出到 `out/old/`，不会覆盖当前版。
+旧版对应的脚本：`frames3.py`（旧 F7：`python3 frames3.py F7 1.0`，输出到 `ch2_concept/out/ch2_F7.jpg`）、F7 按河湾第一版（检出提交 e759b68 的 `f7bend25.py`、`f7bend25_notes.py` 再跑）、F8w v11 / 旧 F8m（检出提交 1a04dbb 的 `uw9r.py`、`f9w_base.py`、`f9w.py`、`f8m.py` 再跑）、`frames6.py`（F6a、F6b 的 v1）、`curve6.py`（v1 曲线）、`frames7.py`（月牙泉版）、`frames4.py`（第一版 F8）；F8w v9 用 `F8W_V9=1 python3 f9w_base.py 1.333` 去掉鸣沙山重出（输出到 `ch2_concept/out9/`）。v6 的曲线 / 布局图要重出，就检出 v6 的 `m8.py` / `curve8.py` / `layout8.py`（提交 06cec60）再跑；F8w v10 就检出提交 b6c8510 的 `f9w.py` 再跑（输出到 `ch2_concept/out9/`）。重新渲染时会直接输出到 `out/old/`，不会覆盖当前版。
