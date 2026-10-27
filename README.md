@@ -39,7 +39,7 @@ python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /
                             # Windows：/data 用目录联接指向仓库根（mklink /J E:\data <仓库>），字体放 E:\usr\share\fonts\google-noto-cjk\，
                             # 先 set PYTHONUTF8=1（Python 默认 cp936，脚本按 UTF-8 读源码和中文）
 python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG；要 matplotlib）
-python3 f7bend25.py && python3 f7bend25_notes.py   # F7 0:40 蔓延，按河湾重出（第 25 轮；机位取 m8 的 40 s，叶子和关系网取 previz 的 scene.json；约 15 s）→ out25/，交付图拷到 concept/ch2/out/
+python3 f7bend25.py && python3 f7bend25_notes.py   # F7 0:40 蔓延，按河湾重出（第 25 轮；机位、叶子、关系网、水下取 previz，光和色按关键帧；约 25 s）→ out25/，交付图拷到 concept/ch2/out/；F7_DEBUG=1 另存叶子遮罩，F7_NO_OU=1 等做 A/B
 ```
 
 ### 第二章 F8 概念帧（F8m、F8w v11、F8a / F8b v9、F8r；2560×1440，每帧约 1–2 分钟）

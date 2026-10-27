@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-第 25 轮 · F7 0:40 荷塘蔓延，按河湾重出（程序化粗渲，正俯视）：叶子、关系网、机位都照预演 40 s
+第 25 轮 · F7 0:40 荷塘蔓延，按河湾重出（程序化粗渲，正俯视）。预演管运动与时序，光、色、大小、层次跟关键帧：
 - 机位 m8.Cam(40.0)：正俯视、28 mm、离水 14.05 m，画面 18.1 × 10.2 m（水面上 1 m ≈ 106 px），画面上方 = 月亮方向（方位 26°）
 - 叶子、实体、关系线取 public/ch2previz/scene.json（第 25 轮挪过入水点上的两片叶）。名字：707 莫贺延碛（一跳，开花）、
   296 伊吾（二跳，淡）、57 玉门关（一跳）、526 唐太宗 / 801 长安（剪掉：亮一下就灭）、311 瓜州（一跳，在画面下方外）
-- 叶子、荷花、翠鸟沿用旧 F7（frames3.py）的画法；光照预演：主光从画面上方低低照来（河湾地形的主光 L_KEY，和月亮同方位），
-  云井的光柱（DB，仰 75°）从左下落在「玄奘」叶上，水下透出深潭的青光，画面里没有月亮倒影；扫过的叶子又暗回去
-  python f7bend25.py [SS]   SS 超采样（默认 1.5 → 2880×1620，约 1 分钟；1.0 快速看）
+- 水下取预演 seg8（茎、藕、水里的月光柱），按斯涅尔折射和水深衰减画；藕只画光照得到的（光斑底下几节 +「玄奘」那节）
+- 光与色按关键帧：深蓝绿的水，叶子靠明暗和水分开；主光取 L_KEY 的方位（= 月亮）、仰 40°；云井的光柱（DB）在「玄奘」
+  周围落成一圈有边的光斑；荷花直径约 150 px，当第二焦点。叶子、荷花、翠鸟的画法沿用旧 F7（frames3.py）
+  python f7bend25.py [SS]   SS 超采样（默认 1.5 → 2880×1620，约 25 秒；1.0 快速看）
+  F7_DEBUG=1 另存叶子遮罩 out25/f7bend_cover.png；F7_NO_RODS=1 / F7_NO_OU=1 / F7_NO_OUFACE=1 去掉茎和藕 / 藕 / 断面的光（A/B）
 输出 out25/f7bend_raw.png（1920×1080，不带字）+ f7bend_info.json（标签、批注用的屏幕坐标，1920 宽）；
 标签、字幕、批注在 f7bend25_notes.py。
 """
@@ -43,11 +45,13 @@ def sl2scr(v):
 def w2sl(v):
     """previz world direction (x, y, z) -> m8 (s, l, y)"""
     s_, l_ = m8.world2sl(np.array([v[0]]), np.array([v[2]])); return np.array([s_[0], l_[0], v[1]])
-LK3 = norm(w2sl(np.array(SCN['L_KEY']))); LK = norm(sl2scr(LK3))  # key light: the river bend's L_KEY, the moon's azimuth, 25 deg up
+_lk = norm(w2sl(np.array(SCN['L_KEY']))); _lh = norm(np.array([_lk[0], _lk[1], 0.0]))
+EL_K = math.radians(40.0)                                            # key light: L_KEY's azimuth (= the moon's), raised from 25 to 40 deg for the
+LK3 = _lh * math.cos(EL_K) + np.array([0.0, 0.0, 1.0]) * math.sin(EL_K); LK = norm(sl2scr(LK3))   # pads' modelling (the old F7 had 45)
 LB3 = norm(w2sl(-np.array(SCN['DB']))); LB = norm(sl2scr(LB3))      # the cloud-well beam, 75 deg up, from the lower left
-HK = norm(LK + np.array([0.0, 0.0, 1.0]))
-BEAMC = hexlin('#A9BCFF')
-A_AMB, A_KEY, A_BEAM = 0.04, 0.75, 0.85
+HK = norm(LK + np.array([0.0, 0.0, 1.0])); HB = norm(LB + np.array([0.0, 0.0, 1.0]))
+BEAMC = hexlin('#DCEBFF')                                            # cool white: the lit pads stay green
+A_AMB, A_KEY, A_BEAM = 0.25, 1.10, 0.95
 print('key light (screen) %s, beam %s' % (np.round(LK, 3), np.round(LB, 3)))
 
 # ---------------------------------------------------------------- leaves, entities, relations (previz scene.json)
@@ -96,24 +100,145 @@ def cast(alpha, p3, amp_k, amp_b, blur):
         put(dst, a, int(round(qs[0] - a.shape[1] / 2)), int(round(qs[1] - a.shape[0] / 2)), 'max')
 rngX = np.random.default_rng(966)
 RX = LEAF_R * kpx(LEAF_H); CX = P2([0.0, 0.0, LEAF_H])
-LOT = np.array([1.4 * 0.96, -1.4 * 0.29, 0.78])                   # the pink lotus: F8w had it 0.8 m out under the standing leaf -> 1.4 m
-FB = P2(LOT); RB = 0.25 * kpx(LOT[2])
+LOT = np.array([1.7 * 0.96, -1.7 * 0.29, 0.78])                   # the pink lotus, upper left of 玄奘 just off its rim (F8w: 0.8 m, under it)
+FB = P2(LOT); RB = 75.0 * sc                                         # size per the keyframe, not the previz: ~150 px across, the second focus
 rng = np.random.default_rng(25)
 colb, alb, emb = lotus_bloom2(RB, sc, rng, open_frac=1.0, pod_glow=0.55)
 
-# ---------------------------------------------------------------- water: dark, the 潭 glows cyan from below, the beam's pool and its column
+# ---------------------------------------------------------------- the water, bottom up: we look down into 4.6 m of clear, glowing water
+# (the 潭 under 玄奘 = the uw9 hall): its floor and the 藕 on it, the stems going down from every pad, the moon shafts in it
+# (previz seg8: stems / roots / shafts / face), all refracted at the flat surface and fading with the water they are seen through
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+COVER = np.zeros((H, W), np.float32)                                 # everything that sits on the water (pads, standing leaf, lotus)
+DBG, NO_RODS = os.environ.get('F7_DEBUG') == '1', os.environ.get('F7_NO_RODS') == '1'   # F7_DEBUG: dump COVER; F7_NO_RODS: no 藕 / stems (A/B)
 dd = np.hypot(xx - C0[0], yy - C0[1])
-n1 = cv2.resize(fbm_tile(256, 2.8, 7, kmin=2), (W, H)); n2 = cv2.resize(fbm_tile(512, 1.4, 8, kmin=20), (W, H))
-deep = np.exp(-(dd / (7.5 * k0)) ** 2)
-pool = np.exp(-(dd / (2.7 * k0)) ** 2)                              # the beam's inner core is 2.7 m across where it meets the water
-hdr = (hexlin('#020B10') * (0.75 + 0.25 * np.tanh(n1))[..., None]).astype(np.float32)
-hdr += hexlin('#0D5260') * ((0.08 + 0.20 * deep) * (0.85 + 0.15 * np.tanh(1.5 * n1)))[..., None]   # 深潭的青光
-POOLW = hexlin('#9FE3F0') * (0.045 * pool * (0.8 + 0.2 * np.tanh(n1)))[..., None]                    # the beam lighting the water
-bx_ = norm(LB[:2])                                                   # the beam column above the water, seen from above: a wedge
-along = (xx - C0[0]) * bx_[0] + (yy - C0[1]) * bx_[1]; across = -(xx - C0[0]) * bx_[1] + (yy - C0[1]) * bx_[0]
-wedge = smoothstep(0.3 * k0, 1.5 * k0, along) * np.exp(-(across / (0.13 * along + 0.9 * k0)) ** 2)
-hdr += BEAMC * (0.010 * wedge)[..., None]
+n1 = cv2.resize(fbm_tile(256, 2.8, 7, kmin=2), (W, H))
+n3 = cv2.resize(fbm_tile(256, 1.6, 9, kmin=3), (W, H))
+SPR = 2.6 * k0                                                       # the cloud-well beam lands on 玄奘: a round spot with a visible edge
+pool = (smoothstep(SPR + 0.22 * k0, SPR - 0.22 * k0, dd) * (0.85 + 0.15 * np.exp(-(dd / (1.6 * k0)) ** 2))).astype(np.float32)
+LITP0 = np.exp(-(dd / (5.6 * k0)) ** 2)
+S8 = SCN['seg8']; NW, HC, DEPTH, SIG = 1.333, float(cam.pos[2]), m8.DEPTH, 0.26   # SIG: attenuation per metre (it glows, not muddy)
+def P2v(q):
+    d = np.asarray(q, float) - cam.pos; z = d @ cam.f
+    return np.stack([W / 2 + cam.F * SS * (d @ cam.r) / z, H / 2 - cam.F * SS * (d @ cam.u) / z], -1)
+def w2sl3(q):
+    """previz world point (u) -> m8 (s, l, y) metres"""
+    s_, l_ = m8.world2sl(np.array([q[0] * U]), np.array([q[2] * U])); return np.array([s_[0], l_[0], q[1] * U])
+def seen(p):
+    """m8 points under the water -> (screen px, metres of water on the view ray, radial shrink): refracted at the surface (Snell)"""
+    p = np.atleast_2d(np.asarray(p, float)); rq = np.hypot(p[:, 0], p[:, 1]); d = np.clip(-p[:, 2], 0, None)
+    rx = rq * HC / (HC + d / NW)
+    for _ in range(6):
+        s2 = rx / np.hypot(rx, HC) / NW; c2 = np.sqrt(1 - s2 * s2)
+        rx = rx - (rx + d * s2 / c2 - rq) / (1 + d * HC * HC / ((rx * rx + HC * HC) ** 1.5 * NW * c2 ** 3))
+    s2 = rx / np.hypot(rx, HC) / NW; kq = np.where(rq > 1e-9, rx / np.maximum(rq, 1e-9), 1.0)
+    return P2v(np.stack([p[:, 0] * kq, p[:, 1] * kq, np.zeros(len(p))], 1)), d / np.sqrt(1 - s2 * s2), kq
+rs = dd / k0; s2p = rs / np.hypot(rs, HC) / NW
+Tf = np.exp(-SIG * DEPTH / np.sqrt(1 - s2p ** 2)).astype(np.float32)   # what is left of the floor's light (~0.3)
+Tf3 = np.exp(-np.array([0.40, 0.22, 0.19], np.float32)[None, None] * (DEPTH / np.sqrt(1 - s2p ** 2))[..., None]).astype(np.float32)   # water eats red first: the deep goes teal
+glow = (0.08 + 0.92 * np.exp(-(dd / (3.4 * k0)) ** 2)) * (0.85 + 0.15 * np.tanh(1.5 * n1))   # the 潭's glow: where the beam goes down
+HZ = hexlin('#0E5866') * 0.17
+# the floor: dark mud, a little light where the beam lands; the 藕 lying on it (pale, lit by the glow), 玄奘's brightest
+from uw9 import caustic_tile
+from uw9r import tsamp
+CAU, CT = caustic_tile(512, 4.0, 14)
+Rm = np.array([[cam.r[0], cam.r[1]], [-cam.u[0], -cam.u[1]]])          # screen offset / k0 = Rm @ (s, l) on the water plane
+sl_ = np.linalg.solve(Rm, np.stack([(xx - W / 2).ravel(), (yy - H / 2).ravel()]) / k0).reshape(2, H, W)
+s2f = rs / np.hypot(rs, HC) / NW; grow = np.where(rs > 1e-6, (rs + DEPTH * s2f / np.sqrt(1 - s2f ** 2)) / np.maximum(rs, 1e-6), 1.0)
+cau = tsamp(CAU, sl_[0] * grow, sl_[1] * grow, CT).reshape(H, W).astype(np.float32)   # where each pixel's ray meets the floor
+foot = np.zeros((H, W), np.float32)
+for row in S8['shafts']:
+    e_ = w2sl3(row[3:6]); es, ep, ek = seen(e_[None]); rr_ = 1.6 * row[6] * U * k0 * float(ek[0])
+    foot += np.exp(-((xx - es[0, 0]) ** 2 + (yy - es[0, 1]) ** 2) / (2 * rr_ * rr_)) * row[7] / 0.18
+FLc = (hexlin('#2A2418') * (0.020 + 0.08 * pool + 0.010 * np.tanh(n3) + (0.010 + 0.06 * pool + 0.05 * foot) * cau)[..., None]).astype(np.float32)
+FA = np.zeros((H, W), np.float32); FLo = np.zeros((H, W, 3), np.float32)
+def capsule(q0, q1, r_, col, lift=1.0, node=0.75, seed=0):
+    """a 藕 on the floor: jointed (sections ~0.75 m pinch where they meet), a slight bend, uneven thickness"""
+    rr = np.random.default_rng(seed)
+    q0, q1 = np.asarray(q0, float), np.asarray(q1, float); Lr = float(np.linalg.norm(q1 - q0)); ns = max(1, int(round(Lr / node)))
+    side = norm(np.cross(q1 - q0, [0.0, 0.0, 1.0])); bend = rr.uniform(-0.08, 0.08)
+    m = np.zeros((H, W), np.uint8)
+    for k_ in range(ns):
+        ta, tb = k_ / ns + (0.05 / Lr if k_ else 0.0), (k_ + 1) / ns - (0.05 / Lr if k_ < ns - 1 else 0.0)
+        ts = np.linspace(ta, tb, 6)
+        scr, path, kq = seen(q0[None] + (q1 - q0)[None] * ts[:, None] + side[None] * (bend * np.sin(np.pi * ts))[:, None])
+        wpx = max(2, int(round(2 * r_ * rr.uniform(0.85, 1.1) * k0 * float(kq.mean()))))
+        cv2.polylines(m, [np.round(scr * 4).astype(np.int32)], False, 255, wpx, cv2.LINE_AA, 2)
+    a = cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 0.8 * sc + 0.5)
+    FLo[:] = FLo * (1 - a[..., None]) + (col * lift) * a[..., None]
+    np.maximum(FA, a, out=FA)
+SKN = hexlin('#CDB98F')
+# the 藕 are seen only where light reaches the floor: under the beam's spot round 玄奘 (a few, partly), and 玄奘's own, where the guide
+# beam lands (the one page we will read). The rest stay in the dark. 4.6 m down: low contrast, soft, half buried in silt, jointed
+NO_OU = NO_RODS or os.environ.get('F7_NO_OU') == '1'                # F7_NO_OU: no 藕 at all (A/B)
+FACE = w2sl3(S8['face']); FN = norm(w2sl(np.array(S8['face_n']))); FR_ = S8['face_r'] * U
+lit_ou = []
+for j, row in enumerate(S8['roots']):
+    q0, q1 = w2sl3(row[0:3]), w2sl3(row[3:6]); ms_, _, _ = seen((0.5 * (q0 + q1))[None])
+    dm = float(np.hypot(ms_[0, 0] - C0[0], ms_[0, 1] - C0[1]))
+    if dm < 1.15 * SPR: lit_ou.append((dm, j, q0, q1, row[6] * U))
+lit_ou.sort(key=lambda t: t[0])
+for dm, j, q0, q1, r_ in ([] if NO_OU else lit_ou[:6]):
+    capsule(q0, q1, r_, SKN * 0.025 * (1 - 0.5 * dm / (1.15 * SPR)), seed=j)   # faint, fading toward the spot's edge
+if not NO_OU: capsule(FACE, FACE - FN * S8['root_len'] * U, FR_, SKN * 0.04, seed=966)   # 玄奘's: the guide beam lands on it
+print('藕 in the light: %d (of %d under the spot) + 玄奘\'s' % (0 if NO_OU else min(6, len(lit_ou)), len(lit_ou)))
+FA = FA * smoothstep(-0.4, 0.5, cv2.resize(fbm_tile(256, 1.8, 47, kmin=3), (W, H)))   # silt eats into them: never a whole outline
+FLo = cv2.GaussianBlur(FLo, (0, 0), 4.5 * sc + 0.5); FA = cv2.GaussianBlur(FA, (0, 0), 4.5 * sc + 0.5)   # 4.6 m down: soft
+hdr = (HZ[None, None] * glow[..., None] * (1 - Tf[..., None]) + (FLc * (1 - FA[..., None]) + FLo * FA[..., None]) * Tf3 * 1.1).astype(np.float32)
+WB = (np.array([0.0062, 0.0152, 0.0166], np.float32)[None, None] * (0.9 + 0.1 * np.tanh(n3))[..., None]).astype(np.float32)
+hdr += WB                                                            # the water's own deep blue-green (the old F7's), not a lift of the pads
+fs_, fp_, _ = seen(FACE[None]); FS = fs_[0]                          # its face, about to be read: a faint glow leaks through (F8a)
+if not NO_OU and os.environ.get('F7_NO_OUFACE') != '1':        # F7_NO_OUFACE: the 藕 without their cut-face glow (A/B)
+    add_gauss(hdr, FS[0], FS[1], 18 * sc, hexlin(ENT['P']), 0.0035); add_gauss(hdr, FS[0], FS[1], 5 * sc, hexlin('#DFF8FF'), 0.0045)
+# the stems: from every pad straight down to its 藕; seen from above they lean in toward the centre and fade into the glow
+STC = hexlin('#16302A')
+for row in (S8['stems'] if not NO_RODS else []):
+    a3, b3 = w2sl3(row[0:3]), w2sl3(row[3:6])
+    pts = a3[None] + (b3 - a3)[None] * np.linspace(0, 1, 26)[:, None]
+    scr, path, kq = seen(pts)
+    if not ((scr[:, 0] > -40) & (scr[:, 0] < W + 40) & (scr[:, 1] > -40) & (scr[:, 1] < H + 40)).any(): continue
+    trs = np.exp(-SIG * path).astype(np.float32)
+    x0, y0 = int(max(0, scr[:, 0].min() - 10 * sc)), int(max(0, scr[:, 1].min() - 10 * sc))
+    x1, y1 = int(min(W, scr[:, 0].max() + 10 * sc)), int(min(H, scr[:, 1].max() + 10 * sc))
+    if x0 >= x1 or y0 >= y1: continue
+    X, Y = xx[y0:y1, x0:x1], yy[y0:y1, x0:x1]
+    dmin = np.full(X.shape, 1e9, np.float32); trp = np.zeros(X.shape, np.float32)
+    for j in range(len(pts) - 1):                                    # one pass over the whole line: no beads where segments meet
+        p0, p1 = scr[j], scr[j + 1]; v_ = p1 - p0; L_ = max(float(np.linalg.norm(v_)), 1e-3); u_ = v_ / L_
+        t_ = np.clip(((X - p0[0]) * u_[0] + (Y - p0[1]) * u_[1]) / L_, 0, 1)
+        d_ = np.hypot(X - p0[0] - u_[0] * t_ * L_, Y - p0[1] - u_[1] * t_ * L_)
+        m_ = d_ < dmin; dmin[m_] = d_[m_]; trp[m_] = (trs[j] + (trs[j + 1] - trs[j]) * t_)[m_]
+    wpx = (2.2 + 1.6 * trp) * sc
+    al_ = (np.clip((wpx - dmin) / (0.8 * sc + 0.6) + 0.5, 0, 1) * (0.35 + 0.4 * trp))[..., None]
+    sub = hdr[y0:y1, x0:x1]
+    col = STC * trp[..., None] * 0.7 + sub * (1 - 0.7 * trp[..., None])   # deeper: more of the water in front of it
+    rimc = HZ * 2.6 * (0.3 + 0.7 * glow[y0:y1, x0:x1, None]) * (np.exp(-((dmin - wpx * 0.65) / (0.9 * sc + 0.4)) ** 2) * trp)[..., None]
+    hdr[y0:y1, x0:x1] = sub * (1 - al_) + col * al_ + rimc * al_
+# the moon shafts in the water (previz seg8): pale streaks from where the moon gets through to the floor; the first one is the
+# brightest, the one that lands on 玄奘's 藕 (F8a); motes drift in them
+SHC = hexlin('#BFD6FF')
+shaft_pts = []
+for j, row in enumerate(S8['shafts']):
+    top, end = w2sl3(row[0:3]), w2sl3(row[3:6]); wdt = row[6] * U; a0 = row[7] * (2.4 if j == 0 else 0.6)
+    pts = top[None] + (end - top)[None] * np.linspace(0, 1, 70)[:, None]
+    scr, path, kq = seen(pts)
+    for (x, y), pl, kk in zip(scr, path, kq):
+        if not (-80 * sc < x < W + 80 * sc and -80 * sc < y < H + 80 * sc): continue
+        add_gauss(hdr, x, y, 0.35 * wdt * k0 * kk, SHC, 0.024 * a0 * float(np.exp(-SIG * pl)))
+    shaft_pts.append((top, end, wdt))
+rngm = np.random.default_rng(31)
+M3 = np.stack([rngm.uniform(-10, 10, 380), rngm.uniform(-10, 10, 380), -rngm.uniform(0.3, DEPTH - 0.3, 380)], 1)
+lt = np.zeros(len(M3))
+for top, end, wdt in shaft_pts:                                    # how much shaft light each mote sits in
+    v = end - top; t_ = np.clip(((M3 - top) @ v) / (v @ v), 0, 1); dq = np.linalg.norm(M3 - (top + t_[:, None] * v), axis=1)
+    lt += np.exp(-(dq / (0.9 * wdt + 0.15)) ** 2)
+lt += 0.6 * np.exp(-(np.hypot(M3[:, 0], M3[:, 1]) / 2.7) ** 2) + 0.08
+ms, mp, mk = seen(M3)
+for (x, y), pl, l_ in zip(ms, mp, lt):
+    if 0 <= x < W and 0 <= y < H and l_ > 0.12:
+        add_gauss(hdr, x, y, (0.6 + 0.5 * rngm.random()) * sc + 0.3, hexlin('#D8F2FF'), 0.55 * min(l_, 1.5) * float(np.exp(-SIG * pl)))
+POOLW = hexlin('#9FE3F0') * (0.011 * pool * (0.8 + 0.2 * np.tanh(n1)))[..., None]                    # the beam lighting the water
+bx_ = norm(LB[:2])                                                   # the beam's direction on screen (for the notes)
 for rr_, a_ in ((2.3, 0.7), (3.1, 0.5), (4.0, 0.32), (5.0, 0.18)):     # the landing's ripples, 4 s on
     ring = np.exp(-((dd - rr_ * k0) / (2.0 * sc + 0.6)) ** 2); ringd = np.exp(-((dd - rr_ * k0 - 5 * sc) / (3.0 * sc + 0.6)) ** 2)
     side = 0.45 + 0.55 * np.clip(-((xx - C0[0]) * LK[0] + (yy - C0[1]) * LK[1]) / np.maximum(dd, 1), 0, 1)
@@ -122,9 +247,18 @@ Rs = 7.2 * k0                                                        # the sweep
 band = np.exp(-((dd - Rs) / (16 * sc + 1)) ** 2)
 sweep = (band + np.where(dd < Rs, np.exp(-(Rs - dd) / (90 * sc)), 0.0) * 0.22).astype(np.float32)
 hdr += hexlin('#A8F0FF') * (np.exp(-((dd - Rs) / (5.0 * sc + 0.8)) ** 2) * 0.012 + band * 0.004)[..., None]
+# glints on the small waves: the beam (75 deg up) makes the water round 玄奘 glitter; the low key light leaves sparse sparks, more
+# toward the top of the frame where it comes from (the slope a wave needs to send it up to us is smaller there)
+ng = cv2.resize(fbm_tile(1024, 0.6, 61, kmin=60), (W, H), interpolation=cv2.INTER_CUBIC)
+ng2 = cv2.resize(fbm_tile(1024, 0.6, 62, kmin=60), (W, H), interpolation=cv2.INTER_CUBIC)
+gl_b = smoothstep(2.6, 3.3, ng) * pool * (0.6 + 0.4 * smoothstep(-0.5, 1.0, n1))
+gl_k = smoothstep(2.9, 3.6, ng2) * (0.10 + 0.55 * smoothstep(H * 1.05, -0.1 * H, yy)) * (0.3 + 0.7 * LITP0)
+gl_b = cv2.GaussianBlur(gl_b, (0, 0), sigmaX=1.3 * sc, sigmaY=0.5 * sc)                  # little dashes on the waves, not stars
+gl_k = cv2.GaussianBlur(gl_k, (0, 0), sigmaX=0.5 * sc, sigmaY=1.6 * sc)                  # stretched toward the light
+hdr += BEAMC * (gl_b * 1.4)[..., None] + MOONC * (gl_k * 0.45)[..., None]
 
 # ---------------------------------------------------------------- relation threads on the water (the light jumps rim -> rim)
-def thread(hdr, a, b, col, amp, w=1.0):
+def thread(hdr, a, b, col, amp, w=1.0, fade=(0.55, 1.0)):
     L_ = float(np.linalg.norm(b - a))
     if L_ < 2: return
     x0, y0 = int(max(0, min(a[0], b[0]) - 30 * sc)), int(max(0, min(a[1], b[1]) - 30 * sc))
@@ -134,7 +268,7 @@ def thread(hdr, a, b, col, amp, w=1.0):
     t_ = np.clip(((X - a[0]) * u_[0] + (Y - a[1]) * u_[1]) / L_, 0, 1)
     d_ = np.hypot(X - a[0] - u_[0] * t_ * L_, Y - a[1] - u_[1] * t_ * L_)
     g = np.exp(-(d_ / (0.9 * w * sc + 0.3)) ** 2) + 0.12 * np.exp(-(d_ / (6.0 * w * sc)) ** 2)
-    hdr[y0:y1, x0:x1] += col * (g * amp * (0.55 + 0.45 * t_))[..., None]
+    hdr[y0:y1, x0:x1] += col * (g * amp * (fade[0] + (fade[1] - fade[0]) * t_))[..., None]
 lit = set([XZ]) | set(REL)
 inframe = lambda p, m=0: -m < p[0] < W + m and -m < p[1] < H + m
 for a, b in EDGES:                                                   # the rest of the net: there, but not lit
@@ -144,7 +278,11 @@ for a, b in EDGES:                                                   # the rest 
 for c_, r_ in REL.items():
     a, b = TH[c_]
     col = mixc(hexlin(ENT[KIND[c_]]), hexlin(GREY), 0.65) * 0.8 if r_.get('pruned') else hexlin(ENT[KIND[c_]])
-    thread(hdr, a, b, col, (0.10 if r_.get('pruned') else 0.42) * r_['I'], w=0.9)
+    thread(hdr, a, b, col, (0.16 if r_.get('pruned') else 0.50) * r_['I'], w=0.9, fade=(1.0, 0.45))
+    if not r_.get('pruned'):                                         # light beads riding out along it
+        for tb in (0.22, 0.48, 0.74):
+            q_ = a + (b - a) * tb; add_gauss(hdr, q_[0], q_[1], 1.6 * sc + 0.4, col, 0.9 * r_['I'] * (1.1 - 0.6 * tb))
+            add_gauss(hdr, q_[0], q_[1], 7 * sc, col, 0.05 * r_['I'])
 
 # ---------------------------------------------------------------- floating leaves (the previz's draw order: later on top)
 def leaf_sprite(R, rng):
@@ -171,7 +309,7 @@ def leaf_sprite(R, rng):
     tex = cv2.resize(fbm_tile(128, 2.6, int(rng.integers(0, 9999)), kmin=3), (S, S))
     return dict(S=S, alpha=alpha, veins=veins, navel=navel, rn=rn, th=th, N=np.stack([nx / nn, ny / nn, 1 / nn], -1), tex=tex, R=R)
 
-def leaf_col(sp, rng, spot, old=False, shk=0.0, shb=0.0):
+def leaf_col(sp, rng, spot, old=False, shk=0.0, shb=0.0, litp=1.0):
     """frames3.leaf_color, lit by the key light from the top of the frame + the beam's pool (spot, per pixel)"""
     rn = sp['rn']
     base = mixc(hexlin('#244A3B'), hexlin('#173630'), rng.uniform(0, 1))
@@ -185,12 +323,16 @@ def leaf_col(sp, rng, spot, old=False, shk=0.0, shb=0.0):
     alb = alb * (1 - 0.3 * smoothstep(0.93, 1.0, rn))[..., None]
     if old:
         br = smoothstep(0.80, 0.99, rn + 0.06 * np.tanh(sp['tex'])); alb = alb * (1 - br[..., None]) + hexlin('#4F4224') * (br * 0.9)[..., None]
-    N = sp['N']; lk = np.clip(N @ LK, 0, 1); lb = np.clip(N @ LB, 0, 1); hk = np.clip(N @ HK, 0, 1)
-    kk = 1 - shk; kb = 1 - shb
-    col = alb * (MOONC * (A_AMB + A_KEY * lk * kk)[..., None] + BEAMC * (A_BEAM * spot * lb * kb)[..., None])
+    N = sp['N']; lk = np.clip(N @ LK, 0, 1); lb = np.clip(N @ LB, 0, 1); hk = np.clip(N @ HK, 0, 1); hb = np.clip(N @ HB, 0, 1)
+    kk = (1 - shk) * litp; kb = 1 - shb
+    col = alb * (MOONC * (A_AMB * litp + A_KEY * lk * kk)[..., None] + BEAMC * (A_BEAM * spot * lb * kb)[..., None])
     col += MOONC * ((hk ** 30 * 0.30 + hk ** 5 * 0.035) * (0.55 + 0.45 * (1 - rn)) * 0.05 * kk)[..., None]
     rim = smoothstep(0.90, 0.985, rn) * np.clip(-(np.cos(sp['th']) * LK[0] + np.sin(sp['th']) * LK[1]), 0, 1)
-    col += MOONC * (rim * 0.03 * kk)[..., None]                       # the rims facing the key light catch it
+    col += MOONC * (rim * 0.035 * kk)[..., None]                      # the margin on the shadow side curls up and catches the sky
+    rlit = smoothstep(0.88, 0.99, rn) * np.clip((np.cos(sp['th']) * LK[0] + np.sin(sp['th']) * LK[1]) / np.hypot(LK[0], LK[1]), 0, 1) ** 1.5
+    col += MOONC * (rlit * 0.07 * kk)[..., None]                      # the edge toward the light: a thin bright rim
+    col += MOONC * (sp['veins'] * (0.02 + 0.07 * lk) * kk)[..., None]     # the raised veins catch it too
+    col += MOONC * ((hb ** 260 * 0.16) * spot * kb)[..., None]          # a crisp waxy highlight, only in the spot
     return col.astype(np.float32)
 
 def place(sp, p):
@@ -228,33 +370,93 @@ def leaf_emission(i, sp, x0, y0, S):
     else:                                                            # the sweep went past
         swp = np.zeros((S, S), np.float32); xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + S), min(H, y0 + S)
         swp[ya - y0:yb - y0, xa - x0:xb - x0] = sweep[ya:yb, xa:xb]
-        em += ((vm * 0.08 + sp['alpha'] * 0.006 + sp['navel'] * sp['alpha'] * 0.25) * swp)[..., None] * hexlin('#A8F0FF')
+        em += ((vm * 0.06 + sp['alpha'] * 0.004 + sp['navel'] * sp['alpha'] * 0.20) * swp)[..., None] * hexlin('#A8F0FF')
     return em
 
 # the standing leaf and the lotus throw their shadows first: long and faint toward the bottom (the key light is low), short toward
 # the upper right inside the beam's pool; the pool's light on the water goes, the 潭's glow from below stays
 spX = leaf_sprite(RX, rngX)
-cast(spX['alpha'], [0.0, 0.0, LEAF_H], 0.35, 0.65, 4)
+cast(spX['alpha'], [0.0, 0.0, LEAF_H], 0.50, 0.80, 4)
 cast(alb, LOT, 0.25, 0.55, 3)
 hdr += POOLW * (1 - SHB)[..., None]
+LITP = (0.62 + 0.38 * LITP0).astype(np.float32)   # a pool of light round 玄奘; the far pads go dark
+# young pads (荷钱), fallen petals, duckweed: in the open water only (not over the previz pads, the threads, or 玄奘's ring)
+def free_at(q, r_, pad=0.06):
+    if np.hypot(q[0], q[1]) < 1.75 + r_: return False
+    if (np.hypot(LS_ - q[0], LL_ - q[1]) < LR + r_ + pad).any(): return False
+    p_ = P2([q[0], q[1], 0.0])
+    if not inframe(p_, -12 * sc): return False
+    for c_, r2 in REL.items():
+        a_, b_ = TH[c_]; v_ = b_ - a_; t_ = np.clip(((p_ - a_) @ v_) / (v_ @ v_), 0, 1)
+        if np.linalg.norm(p_ - (a_ + t_ * v_)) < r_ * k0 + 14 * sc: return False
+    return True
+rngy = np.random.default_rng(40); young = []; nb_ = [i for i in range(len(LS_)) if LR[i] > 0 and abs(LS_[i]) < 6.5 and abs(LL_[i]) < 10.5]
+while len(young) < 28:                                              # they sprout beside the old pads, in little groups
+    j_ = nb_[int(rngy.integers(len(nb_)))]; a_ = rngy.uniform(0, 2 * np.pi); r_ = rngy.uniform(0.08, 0.30)
+    q = np.array([LS_[j_], LL_[j_]]) + (LR[j_] + r_ + rngy.uniform(0.04, 0.45)) * np.array([math.cos(a_), math.sin(a_)])
+    if free_at(q, r_) and all(np.hypot(q[0] - y_[0], q[1] - y_[1]) > r_ + y_[2] + 0.04 for y_ in young): young.append((q[0], q[1], r_))
+for (qs, ql, r_) in young:
+    lr_ = np.random.default_rng(int(1e4 + 997 * qs + ql * 13) % 2 ** 31)
+    sp = leaf_sprite(r_ * k0, lr_); S = sp['S']; pc = P2([qs, ql, 0.0]); sp['veins'] = sp['veins'] * 0.35   # young: faint veins
+    sp['alpha'] = cv2.GaussianBlur(sp['alpha'], (0, 0), 0.7 * sc)
+    x0, y0, xa, ya, xb, yb = place(sp, pc)
+    if xa >= xb or ya >= yb: continue
+    zc = np.zeros((S, S), np.float32); zl = zc.copy(); zl[ya - y0:yb - y0, xa - x0:xb - x0] = LITP[ya:yb, xa:xb]
+    zp = zc.copy(); zp[ya - y0:yb - y0, xa - x0:xb - x0] = pool[ya:yb, xa:xb]
+    col = leaf_col(sp, lr_, zp, litp=zl) * (1.0 + 0.15 * lr_.random()) * np.array([0.95, 1.05, 0.92], np.float32)   # young: a touch lighter, yellower
+    a = sp['alpha'][ya - y0:yb - y0, xa - x0:xb - x0, None]
+    hdr[ya:yb, xa:xb] *= (1 - 0.35 * cv2.GaussianBlur(sp['alpha'], (0, 0), 2 * sc + 0.5)[ya - y0:yb - y0, xa - x0:xb - x0])[..., None]
+    hdr[ya:yb, xa:xb] = hdr[ya:yb, xa:xb] * (1 - a) + col[ya - y0:yb - y0, xa - x0:xb - x0] * a
+    COVER[ya:yb, xa:xb] = np.maximum(COVER[ya:yb, xa:xb], a[..., 0])
+nd = 0
+while nd < 15:                                                      # duckweed: little clusters of fronds
+    q = np.array([rngy.uniform(-5.4, 5.4), rngy.uniform(-9.4, 9.4)])
+    if not free_at(q, 0.3): continue
+    nd += 1
+    for _ in range(int(rngy.integers(14, 34))):
+        qq = q + rngy.normal(0, 0.12, 2); pq = P2([qq[0], qq[1], 0.0]); lp = float(LITP[int(np.clip(pq[1], 0, H - 1)), int(np.clip(pq[0], 0, W - 1))])
+        add_gauss(hdr, pq[0], pq[1], rngy.uniform(0.012, 0.024) * k0, hexlin('#5E8F3A'), 0.10 * lp)
+npet = 0
+while npet < 6:                                                     # fallen petals, pale pink, a couple drifted near the lotus
+    q = np.array([rngy.uniform(-4.5, 4.5), rngy.uniform(-8.5, 8.5)]) if npet > 1 else LOT[:2] + rngy.normal(0, 0.9, 2)
+    if not free_at(q, 0.08): continue
+    npet += 1; pq = P2([q[0], q[1], 0.0]); ang_ = rngy.uniform(0, np.pi); Lp = rngy.uniform(0.07, 0.11) * k0
+    m = np.zeros((int(4 * Lp) | 1, int(4 * Lp) | 1), np.float32); c_ = m.shape[0] // 2
+    cv2.ellipse(m, (c_, c_), (int(Lp), int(Lp * 0.42)), math.degrees(ang_), 0, 360, 1.0, -1, cv2.LINE_AA)
+    m = cv2.GaussianBlur(m, (0, 0), 0.6 * sc + 0.3); lp = float(LITP[int(np.clip(pq[1], 0, H - 1)), int(np.clip(pq[0], 0, W - 1))])
+    pcol = hexlin('#E7B5C2') * (0.035 + 0.09 * lp)
+    put(hdr, (1 - 0.75 * m)[..., None], int(pq[0] - c_), int(pq[1] - c_), 'mul'); put(hdr, m[..., None] * pcol * 0.75, int(pq[0] - c_), int(pq[1] - c_), 'add')
+nbud = 0
+while nbud < 4:                                                     # pale buds on their stalks, away from the centre
+    j_ = nb_[int(rngy.integers(len(nb_)))]; a_ = rngy.uniform(0, 2 * np.pi)
+    q = np.array([LS_[j_], LL_[j_]]) + (LR[j_] + rngy.uniform(0.10, 0.30)) * np.array([math.cos(a_), math.sin(a_)])
+    if np.hypot(q[0], q[1]) < 3.0 or not free_at(q, 0.12): continue
+    nbud += 1; hb_ = rngy.uniform(0.35, 0.6); pq = P2([q[0], q[1], hb_]); lp = float(LITP[int(np.clip(pq[1], 0, H - 1)), int(np.clip(pq[0], 0, W - 1))])
+    cu, au, eu = lotus_bloom2(0.07 * kpx(hb_), sc, rngy, open_frac=0.3)
+    hu_, wu_ = au.shape; x0, y0 = int(round(pq[0] - wu_ / 2)), int(round(pq[1] - hu_ / 2))
+    put(hdr, (1 - 0.4 * cv2.GaussianBlur(au, (0, 0), 3 * sc + 1))[..., None], x0, y0 + int(hb_ * 2.16 * k0 * 0.25), 'mul')
+    paste_rgba(hdr, cu * (0.18 + 0.30 * lp), au, x0, y0); put(hdr, eu * (0.15 + 0.35 * lp), x0, y0, 'add')
+print('young pads %d, duckweed %d, petals %d, buds %d' % (len(young), nd, npet, nbud))
 order = [i for i in range(len(LS_)) if LR[i] > 0 and i != XZ and inframe(cen[i], rad[i] + 10 * sc)]
 order = [i for i in order if not ENTF[i]] + [i for i in order if ENTF[i]]   # the entities' pads on top (positions as the previz)
 print('floating leaves in frame', len(order))
 cover = np.zeros((H, W), np.float32)
 for i in order:
     lr_ = np.random.default_rng(1000 + i)
-    sp = leaf_sprite(rad[i], lr_); S = sp['S']
+    sp = leaf_sprite(rad[i], lr_); S = sp['S']; sp['alpha'] = cv2.GaussianBlur(sp['alpha'], (0, 0), 0.7 * sc)   # no cut-out edge
     x0, y0, xa, ya, xb, yb = place(sp, cen[i])
     if xa >= xb or ya >= yb: continue
-    sh_ = cv2.GaussianBlur(sp['alpha'], (0, 0), 3 * sc + 0.5)          # a soft contact shadow (the pad lies on the water)
-    hdr[ya:yb, xa:xb] *= (1 - 0.45 * sh_[ya - y0:yb - y0, xa - x0:xb - x0])[..., None]
+    sh_ = cv2.GaussianBlur(sp['alpha'], (0, 0), 4.0 * sc + 0.5)        # contact shadow, nudged to the side away from the light
+    lkx, lky = LK[0] / np.hypot(LK[0], LK[1]), LK[1] / np.hypot(LK[0], LK[1])
+    put(hdr, (1 - 0.30 * sh_)[..., None], x0 - int(round(lkx * 6 * sc)), y0 - int(round(lky * 6 * sc)), 'mul')
     def crop(m):
         z = np.zeros((S, S), np.float32); z[ya - y0:yb - y0, xa - x0:xb - x0] = m[ya:yb, xa:xb]; return z
-    col = leaf_col(sp, lr_, crop(pool), old=(i not in lit and not ENTF[i] and lr_.random() < 0.09), shk=crop(SHK), shb=crop(SHB))
+    col = leaf_col(sp, lr_, crop(pool), old=(lr_.random() < 0.0), shk=crop(SHK), shb=crop(SHB), litp=crop(LITP))
     dew(col, sp, lr_, sc, 0.35 + 0.65 * float(pool[int(np.clip(cen[i][1], 0, H - 1)), int(np.clip(cen[i][0], 0, W - 1))]),
-        int(lr_.poisson(1.5 + 2.5 * (rad[i] / (100 * sc)))) if (i in lit or lr_.random() < 0.6) else 0)
+        int(lr_.poisson((1.5 + 2.5 * (rad[i] / (100 * sc))) * (1 + 1.6 * float(LITP0[int(np.clip(cen[i][1], 0, H - 1)), int(np.clip(cen[i][0], 0, W - 1))])))) if (i in lit or lr_.random() < 0.7) else 0)
     a = sp['alpha'][ya - y0:yb - y0, xa - x0:xb - x0, None]
     hdr[ya:yb, xa:xb] = hdr[ya:yb, xa:xb] * (1 - a) + col[ya - y0:yb - y0, xa - x0:xb - x0] * a
+    COVER[ya:yb, xa:xb] = np.maximum(COVER[ya:yb, xa:xb], a[..., 0])
     emis[ya:yb, xa:xb] *= (1 - a)
     emis[ya:yb, xa:xb] += leaf_emission(i, sp, x0, y0, S)[ya - y0:yb - y0, xa - x0:xb - x0]
     cover[ya:yb, xa:xb] = np.maximum(cover[ya:yb, xa:xb], a[..., 0])
@@ -268,29 +470,32 @@ for c_, r_ in REL.items():                                          # the light 
     ec = hexlin(ENT[KIND[c_]]); I = r_['I']
     amp = 0.9 * I if not r_.get('pruned') else 0.10
     add_star_sprite(hdr, cp[0], cp[1], ec, amp=amp, core=1.3 * sc + 0.4, halo=12 * sc, spikes=0.3 * I, spike_len=46 * sc * (0.5 + I), angle=math.radians(45))
-    add_gauss(hdr, cp[0], cp[1], 26 * sc, ec, 0.10 * I)
+    add_gauss(hdr, cp[0], cp[1], 12 * sc, ec, 0.06 * I)
 
 # ---------------------------------------------------------------- 玄奘's standing leaf (1.05 m up: 8% bigger than at the water)
 x0, y0, xa, ya, xb, yb = place(spX, CX); S = spX['S']
 spot = np.zeros((S, S), np.float32); spot[ya - y0:yb - y0, xa - x0:xb - x0] = pool[ya:yb, xa:xb]
 col = leaf_col(spX, rngX, spot * 1.15)
-dew(col, spX, rngX, sc, 1.0, 9)
+dew(col, spX, rngX, sc, 1.0, 16)
+rtop = smoothstep(0.92, 1.0, spX['rn']) * np.clip((np.cos(spX['th']) * LK[0] + np.sin(spX['th']) * LK[1]) / np.hypot(LK[0], LK[1]), 0, 1) ** 2
+col += MOONC * (rtop * 0.16)[..., None]                               # it stands 1.05 m up: its top lip catches the low key light
 a = spX['alpha'][ya - y0:yb - y0, xa - x0:xb - x0, None]
 hdr[ya:yb, xa:xb] = hdr[ya:yb, xa:xb] * (1 - a) + col[ya - y0:yb - y0, xa - x0:xb - x0] * a
+COVER[ya:yb, xa:xb] = np.maximum(COVER[ya:yb, xa:xb], a[..., 0])
 hdr[ya:yb, xa:xb] += (leaf_emission(XZ, spX, x0, y0, S) * spX['alpha'][..., None])[ya - y0:yb - y0, xa - x0:xb - x0]
-add_gauss(hdr, CX[0], CX[1], 1.6 * RX, hexlin(ENT['P']), 0.025)
 info['ent'][str(XZ)] = [*(CX / sc).tolist(), RX / sc]
 
 # ---------------------------------------------------------------- the pink lotus with the golden pod: off the rim, still upper left
-# (F8w: 0.8 m from the leaf centre, under the standing leaf -> 1.4 m out; 0.78 m tall, ~0.5 m across, read by its golden halo)
+# (F8w: 0.8 m from the leaf centre, under the standing leaf -> 1.7 m out; 0.78 m tall; ~150 px across per the keyframe)
 hb_, wb_ = alb.shape
 x0, y0 = int(round(FB[0] - wb_ / 2)), int(round(FB[1] - hb_ / 2))
-paste_rgba(hdr, colb * 0.55, alb, x0, y0)
+paste_rgba(hdr, colb * 0.66, alb, x0, y0); put(COVER, alb, x0, y0, 'max')
 put(hdr, emb * 1.2, x0, y0, 'add')
-add_gauss(hdr, FB[0], FB[1], 3.2 * RB, hexlin('#FFD27A'), 0.05)          # read by its golden halo
-add_gauss(hdr, FB[0], FB[1], 1.0 * RB, hexlin('#FFD27A'), 0.10)
-add_gauss(hdr, FB[0], FB[1], 2.0 * RB, hexlin('#FFB3CF'), 0.025)
+add_gauss(hdr, FB[0], FB[1], 0.75 * RB, hexlin('#FFB3CF'), 0.035)         # a glow that hugs the flower, no cloud
+add_gauss(hdr, FB[0], FB[1], 0.22 * RB, hexlin('#FFC860'), 0.20)          # the golden pod
 info['lotus'] = (FB / sc).tolist(); info['lotus_r'] = RB / sc
+ring_ = np.clip((cv2.GaussianBlur(COVER, (0, 0), 3.0 * sc) - COVER) * 1.6, 0, 1) * (1 - COVER)
+hdr += (WB * 0.45 + MOONC * 0.0015) * ring_[..., None]               # a lighter ring of water round every pad (the meniscus catches the sky)
 # the bud on 莫贺延碛's pad has opened
 u1 = (cen[707] - C0) / np.linalg.norm(cen[707] - C0)
 BB = cen[707] + u1 * 0.45 * rad[707] + np.array([0, 6 * sc])
@@ -299,7 +504,8 @@ hu, wu = alu.shape; x0, y0 = int(round(BB[0] - wu / 2)), int(round(BB[1] - hu / 
 put(hdr, (1 - 0.5 * cv2.GaussianBlur(alu, (0, 0), 4 * sc + 1))[..., None], x0, y0 + int(14 * sc), 'mul')   # its short shadow
 paste_rgba(hdr, colu * 0.5, alu, x0, y0)
 put(hdr, emu * 0.9, x0, y0, 'add')
-add_gauss(hdr, BB[0], BB[1], 30 * sc, hexlin('#FFB3CF'), 0.03)
+add_gauss(hdr, BB[0], BB[1], 30 * sc, hexlin('#FFB3CF'), 0.06)
+add_gauss(hdr, BB[0], BB[1], 5 * sc, hexlin('#FFD27A'), 0.12)
 info['bloom707'] = (BB / sc).tolist()
 
 # ---------------------------------------------------------------- the kingfisher: wings folded, standing on 玄奘, facing the moon
@@ -313,23 +519,30 @@ put(hdr, (1 - 0.7 * cv2.GaussianBlur(alk, (0, 0), 3 * sc + 1))[..., None], int(b
 halo = np.clip(cv2.GaussianBlur(alk, (0, 0), 6 * sc + 1) - alk * 0.9, 0, 1)
 put(hdr, halo[..., None] * hexlin('#FFC46B') * 0.06, bx0, by0, 'add')
 paste_rgba(hdr, colk * 0.62, alk, bx0, by0)
-add_gauss(hdr, BC[0], BC[1], 0.5 * BL, BEAMC, 0.02)
+rngg = np.random.default_rng(77)
+for j in range(30):                                                 # golden motes of its text settling into the leaf
+    a_ = rngg.uniform(0, 2 * np.pi); r0 = rngg.uniform(0.18, 0.95) * RX
+    q_ = CX + r0 * np.array([math.cos(a_), math.sin(a_)])
+    add_gauss(hdr, q_[0], q_[1], rngg.uniform(0.9, 2.0) * sc + 0.3, hexlin('#FFC46B'), rngg.uniform(0.25, 0.7))
+    if rngg.random() < 0.3: add_gauss(hdr, q_[0], q_[1], 6 * sc, hexlin('#FFC46B'), 0.04)
 hd_ = BC + np.array([math.cos(math.radians(ANG)), math.sin(math.radians(ANG))]) * 0.45 * BL
 info['bird'] = (BC / sc).tolist(); info['bird_head'] = (hd_ / sc).tolist(); info['bird_ang'] = ANG
 
 # ---------------------------------------------------------------- fireflies, a little near bokeh, mist toward the corners
-for j in range(16):
+for j in range(22):
     x_, y_ = rng.uniform(0, W), rng.uniform(0, H)
     if math.hypot(x_ - C0[0], y_ - C0[1]) < 330 * sc: continue
-    add_gauss(hdr, x_, y_, 1.2 * sc + 0.3, hexlin('#E9FFB8'), 1.4); add_gauss(hdr, x_, y_, 9 * sc, hexlin('#C8FF8A'), 0.05)
+    add_gauss(hdr, x_, y_, 1.2 * sc + 0.3, hexlin('#F6EC9A'), 1.4); add_gauss(hdr, x_, y_, 10 * sc, hexlin('#E2D46A'), 0.06)
 for (bx1, by1, br_, a_) in ((150, 120, 52, 0.020), (1800, 960, 70, 0.016), (1660, 120, 36, 0.020), (300, 1010, 44, 0.018)):
     bokeh(hdr, bx1 * sc, by1 * sc, br_ * sc, hexlin('#D8FFB0'), amp=a_, rim=0.45)
 mist = cv2.resize(fbm_tile(256, 3.0, 31, kmin=2), (W, H))
 m_ = smoothstep(0.0, 1.4, mist) * smoothstep(380 * sc, 900 * sc, dd)
-hdr = hdr * (1 - 0.35 * m_)[..., None] + MOONC * (0.010 * m_)[..., None]
+hdr = hdr * (1 - 0.40 * m_)[..., None]
 print('overlays %.1fs' % (time.time() - t0), flush=True)
-hdr = bloom(hdr, 0.7)
-disp = finish(hdr, bg_top='#040B0C', bg_bot='#06100F', vignette=0.30, seed=7)
+if DBG: cv2.imwrite(os.path.join(OUTD, 'f7bend_cover.png'), (np.clip(cv2.resize(COVER, (1920, 1080), interpolation=cv2.INTER_AREA), 0, 1) * 255).astype(np.uint8))
+hdr = bloom(hdr, 0.6, sigmas=(1.3, 4.0, 12.0, 30.0), weights=(0.3, 0.16, 0.08, 0.03), thresh=0.06)   # only true highlights bloom
+disp = finish(hdr, bg_top='#000000', bg_bot='#000000', vignette=0.33, seed=7)                       # no lift on the darks
+disp = np.interp(disp, [0.0, 0.03, 0.06, 0.30, 0.60, 1.0], [0.0, 0.015, 0.055, 0.31, 0.63, 1.0]).astype(np.float32)   # S-curve: toe below the water
 out = cv2.resize(disp, (1920, 1080), interpolation=cv2.INTER_AREA) if W != 1920 else disp
 save(out, os.path.join(OUTD, 'f7bend_raw.png'))
 
