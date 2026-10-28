@@ -1,8 +1,100 @@
 # previz_export.py — scene + camera / bird paths for the ch2 26–58 s three.js previz (Remotion: Ch2Previz)
 # units: world units u (1 u = 0.39 m), y up.  Output -> harness-rag-opening/public/ch2previz/
+# r26: `python previz_export.py sky` writes only the 6–26 s files (sky.json, galaxy.bin, cloud_h.bin) from m15.py and leaves
+# scene.json untouched (re-exporting it on Windows flips last digits, see README); 26–58 s keeps coming from scene.json.
 import sys, os, math, json
+SKY = 'sky' in sys.argv[1:]
 sys.argv = ['x']
 os.chdir('/data/ch2_concept'); sys.path.insert(0, '/data/ch2_concept')
+
+def export_sky(OUT):
+    """6–26 s (星云段): camera / planet / #02 rows at 60 Hz in galaxy units gu (core.py's frame), a galaxy sample, the F5 cloud sea"""
+    import numpy as np, struct
+    import m15 as M
+    from core import build_galaxy, hexs
+    from clouds import make_heightfield
+    def quat(r, u, f):                         # three.js camera: X = r, Y = u, Z = -f
+        m = np.stack([r, u, -f], 1); tr = m[0, 0] + m[1, 1] + m[2, 2]
+        if tr > 0:
+            s = 0.5 / math.sqrt(tr + 1.0); q = [(m[2, 1] - m[1, 2]) * s, (m[0, 2] - m[2, 0]) * s, (m[1, 0] - m[0, 1]) * s, 0.25 / s]
+        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+            s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]); q = [0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s]
+        elif m[1, 1] > m[2, 2]:
+            s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]); q = [(m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s]
+        else:
+            s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]); q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s]
+        q = np.array(q); return q / np.linalg.norm(q)
+    r4 = lambda v, n=4: [round(float(x), n) for x in v]
+    ts = np.round(np.arange(M.T0, M.TE + 1e-9, 1 / 60), 6)
+    cam, planet, m02y = [], [], []
+    for t in ts:
+        s = M.state(t)
+        cam.append(r4(s['C']) + r4(quat(s['r'], s['u'], s['f']), 6) + [round(s['vf'], 3), round(float(M.vf2mm(s['vf'])), 1)])
+        planet.append(r4(s['P']) + [round(M.planet_scale(t), 4)] + r4(M.ring_normal(t), 5))
+        m02y.append(round(float(M.meteor(t)[1]), 4))
+    # HUD model (10 Hz): camera distance to the cluster / speed / pitch, planet distance / share of the frame width
+    C = np.array([c[:3] for c in cam]); Pp = np.array([p[:3] for p in planet])
+    spd = np.linalg.norm(np.gradient(C, 1 / 60, axis=0), axis=1); k10 = np.arange(0, len(ts), 6)
+    pit = [math.degrees(math.asin(M.state(t)['f'][1])) for t in ts]
+    dP = np.linalg.norm(Pp - C, axis=1); F_ = 540 / np.tan(np.radians(np.array([c[7] for c in cam]) / 2))
+    share = np.where(np.array([p[3] for p in planet]) > 0.02, 100 * 2 * M.R * F_ / dP / 1920, 0)
+    model = dict(t=[round(float(t), 3) for t in ts[k10]], cam_dT=r4(np.linalg.norm(C - M.T, axis=1)[k10], 2), cam_v=r4(spd[k10], 2),
+                 pitch=r4(np.array(pit)[k10], 2), planet_d=r4(dP[k10], 3), share=r4(share[k10], 2))
+    # galaxy sample: ~250k of the 0.89 M stars (luminosity scaled up to keep the light), plus every star near the camera's path
+    # from 13.4 s to F3 (the swoop past the branch's sheet, into arm 0 and out: the parallax of 穿过旋臂) and all 64 cluster stars; 16k gas
+    G = build_galaxy(); rng = np.random.default_rng(26)
+    sp, sc, sl = G['sp'], G['sc'], G['sl']; n = len(sp); ntc = len(G['tcs'])
+    near = np.zeros(n, bool)
+    for t in np.arange(13.4, M.T_F3, 0.05):
+        c = M.state(t)['C']; near |= np.sum((sp - c) ** 2, 1) < 6.0 ** 2
+    keep = (rng.random(n) < 250_000 / n) | near; keep[-ntc:] = True
+    lum = sl * np.where(near | (np.arange(n) >= n - ntc), 1.0, n / 250_000.0)
+    srgb = lambda c: np.clip(np.power(np.clip(c, 0, None) / np.maximum(c.max(1, keepdims=True), 1e-6), 1 / 2.2), 0, 1)
+    gk = rng.random(len(G['gp'])) < 16_000 / len(G['gp']); gk[-1800:] = True               # keep the cluster's gold gas
+    gl = G['gl'] * np.where(np.arange(len(gk)) >= len(gk) - 1800, 1.0, len(gk) / 16_000.0)
+    ns, ng = int(keep.sum()), int(gk.sum())
+    with open(OUT + '/galaxy.bin', 'wb') as fo:
+        fo.write(struct.pack('<4sII', b'GAL1', ns, ng))
+        fo.write(sp[keep].astype('<f4').tobytes()); fo.write((srgb(sc[keep]) * 255 + 0.5).astype(np.uint8).tobytes())
+        fo.write(lum[keep].astype('<f4').tobytes())
+        fo.write(G['gp'][gk].astype('<f4').tobytes()); fo.write((srgb(G['gc'][gk]) * 255 + 0.5).astype(np.uint8).tobytes())
+        fo.write(gl[gk].astype('<f4').tobytes()); fo.write(G['gs'][gk].astype('<f4').tobytes())
+    # F5's cloud sea (clouds.make_heightfield, 64 x 64 tile), scaled so the camera is as high above it at 25.0 s as F5's camera
+    # (3.4 above the highest cloud), the highest dome under the crash point (#02's fall line) at the crash height
+    hf = make_heightfield(); h = hf['h']; NH = 256; k = h.shape[0] // NH
+    hs = h.reshape(NH, k, NH, k).mean((1, 3)).astype(np.float32)
+    sc_cl = (M.cam_y(M.T_F5) - M.Y_CLOUD) / 3.4
+    iz, ix = np.unravel_index(int(np.argmax(hs)), hs.shape); texel = hf['L'] / NH * sc_cl
+    cloud = dict(N=NH, size=round(hf['L'] * sc_cl, 3), x0=round(float(M.P02[0] - (ix + 0.5) * texel), 3), z0=round(float(M.P02[2] - (iz + 0.5) * texel), 3),
+                 y0=round(float(M.Y_CLOUD - hs.max() * sc_cl), 3), scale=round(float(sc_cl), 4))
+    hs.astype('<f4').tofile(OUT + '/cloud_h.bin')
+    # foreground dust around the camera path (parallax), and the 10 choreographed fly-by stars
+    dust = []
+    for _ in range(1600):
+        t = rng.uniform(M.T0, M.T_F3); s = M.state(t); a = rng.uniform(0, 2 * math.pi); rr = rng.uniform(0.35, 3.0)
+        q = s['C'] + s['f'] * rng.uniform(-2.0, 12.0) + rr * (math.cos(a) * s['r'] + math.sin(a) * s['u'])
+        if np.linalg.norm(q - s['P']) > 0.8: dust.append(r4(q, 3))
+    keys = {k_: getattr(M, k_) for k_ in ('T0', 'TE', 'T_DOT', 'T_FORM', 'T_NEAR', 'T_SWING', 'T_GAL', 'T_ECL0', 'T_ECL', 'T_ECL1', 'T_F1', 'T_PULL', 'T_X1', 'T_X2', 'T_X3', 'T_LOW', 'T_F2', 'T_OUT', 'T_BRK0', 'T_BRK1', 'T_F3',
+                                         'T_GRAZE', 'T_SIL', 'T_HIT', 'SLO0', 'SLO1', 'T_OPEN0', 'T_OPEN1', 'T_REF0', 'T_REF1', 'T_F4',
+                                         'T_HOLD0', 'T_HOLD1', 'T_HEAVY', 'T_DROP', 'T_F5', 'T_CRASH', 'T_FL0', 'T_FLP', 'T_FL1')}
+    tau = [round(float(M.tau(t)), 4) for t in ts]
+    sky = dict(units='gu', t0=M.T0, t1=M.TE, fps_samples=60, keys=keys, R=M.R, ring=[round(M.RING_IN, 4), round(M.RING_OUT, 4)],
+               T=r4(M.T), core=[0, 0, 0], p02=r4(M.P02), p07=r4(M.P07), g07=r4(M.G07), hit=r4(M.HIT), p0=r4(M.P0),
+               moon=r4(M.moon_dir(), 5), moon_d=3.8, cloud=cloud, y_cloud=round(M.Y_CLOUD, 3),
+               cam=cam, planet=planet, m02y=m02y, tau=tau, model=model,
+               fly=[[round(t, 3)] + r4(p, 3) for t, p in M.FLY], dust=dust,
+               question='唐僧西行时，差点渴死在哪儿？', ring_text='唐僧西行时，差点渴死在哪儿？ · ',
+               chunk=dict(id='#02', body='出玉门关后，玄奘独行穿越莫贺延碛，四夜五日滴水未进。', src='#02 · 玄奘西行 › 一、出玉门关', sim='相似度 0.91 · Top-1',
+                          pairs=[[6, 10, 17, 25, 1.0], [11, 13, 12, 16, 1.0], [0, 2, 6, 8, 0.45]]),
+               p07_label='#07 · 0.87 · Top-2')
+    json.dump(sky, open(OUT + '/sky.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+    print('sky: %d rows, galaxy %d stars (%d near the arm path) + %d gas, cloud tile %.0f gu (x%.2f), %d dust; sky.json %d KB, galaxy.bin %d KB' % (
+        len(ts), ns, int(near.sum()), ng, cloud['size'], sc_cl, len(dust), os.path.getsize(OUT + '/sky.json') // 1024, os.path.getsize(OUT + '/galaxy.bin') // 1024))
+
+if SKY:
+    os.makedirs('/data/harness-rag-opening/public/ch2previz', exist_ok=True)
+    export_sky('/data/harness-rag-opening/public/ch2previz'); sys.exit(0)
+
 import numpy as np
 from math import exp, log
 import frames8 as F8

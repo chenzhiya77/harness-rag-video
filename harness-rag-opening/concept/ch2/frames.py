@@ -22,15 +22,16 @@ def fg_stars(hdr, sc, seed=0, n=5, avoid=(), amp=1.0):
 
 def f1(sc, G):
     W, H = int(1920 * sc), int(1080 * sc)
-    thT = math.atan2(T[2], T[0])
-    phi = thT + math.radians(18); e = math.radians(26); D = 215
+    # r26 (route B): the camera is the 6–26 s previz's at 11.0 s (m15.py F1_AZ): moved ~137 deg around the galaxy (it was T's
+    # azimuth + 18 deg), so that F1 -> F2 is one forward dive into arm 0's inner part; distance 215 and elevation 26 deg as before
+    phi = math.radians(310.0); e = math.radians(26); D = 215
     pos = np.array([D * math.cos(e) * math.cos(phi), D * math.sin(e), D * math.cos(e) * math.sin(phi)])
     cam = aim(pos, (0, 0, 0), 1230 * sc, 400 * sc, vfov=52, W=W, H=H)
     hdr = render_galaxy(G, cam, K=10, kappa=6.0)
     hdr *= 0.30 / np.percentile(hdr.mean(-1), 99.5)
     tx, ty, tz = cam.project(T[None]); tx, ty = float(tx[0]), float(ty[0]); print('T at', tx / sc, ty / sc)
-    # planet
-    dp = 9.0
+    # planet: one size for 6–26 s (m15.R = 0.3 gu); 2.035 gu from the lens gives the same 165 px radius as before (was 9 gu, 1.33 gu)
+    dp = 2.035
     dirp = cam.ray(np.array(520 * sc), np.array(735 * sc))
     P = cam.pos + dirp * dp
     Rp = dp * math.sin(math.atan(165 * sc / cam.F))
@@ -43,7 +44,7 @@ def f1(sc, G):
     hdr = bloom(hdr)
     disp = finish(hdr, seed=1)
     img, dr = overlay_img(W, H)
-    callout(dr, (tx, ty + 6 * sc), (tx + 150 * sc, ty + 150 * sc), '目标星团 · 你的星云放在这条旋臂上', scale=sc)
+    callout(dr, (tx - 8 * sc, ty - 6 * sc), (tx - 130 * sc, ty - 120 * sc), '目标星团 · 你的星云放在这条旋臂上', scale=sc, anchor='rm')
     f = font(SANS_R, 24 * sc)
     dr.text((W - 60 * sc, 54 * sc), '知识库 · 3,460 个切片', font=f, fill=(236, 232, 255, 190), anchor='rm')
     disp = over(disp, img)
@@ -121,7 +122,7 @@ def f2(sc, G):
     callout(dr, (info['px'] - info['rpx'] * 1.8, info['py']), (info['px'] - 330 * sc, info['py'] + 120 * sc), '问题环侧转成一条线', scale=sc, anchor='rm')
     callout(dr, (float(tx[0]), float(ty[0]) - 14 * sc), (float(tx[0]) + 120 * sc, float(ty[0]) - 150 * sc), '前方：金色目标星团', scale=sc)
     disp = over(disp, img)
-    disp = tag(disp, 'F2 · 0:15', '穿过旋臂 —— 群星擦肩而过', scale=sc)
+    disp = tag(disp, 'F2 · 0:16.5', '穿过旋臂 —— 群星擦肩而过', scale=sc)
     return disp
 
 def bokeh(hdr, x, y, r, col, amp=0.06, rim=0.5):
@@ -198,7 +199,7 @@ def f3(sc, G):
     gx, gy = max(gl, key=lambda p: p[0])
     callout(dr, (gx + 30 * sc, gy), (gx + 260 * sc, gy - 150 * sc), '星里只有淡淡字纹，命中前不展开切片', scale=sc)
     disp = over(disp, img)
-    disp = tag(disp, 'F3 · 0:18', '刹车 —— 空地里的“亮灯村落”', scale=sc)
+    disp = tag(disp, 'F3 · 0:19.5', '刹车 —— 空地里的“亮灯村落”', scale=sc)
     return disp
 
 def glyph_sparks(hdr, cx, cy, sc, seed=5, n=16, rmin=50, rmax=230, amp=0.9):

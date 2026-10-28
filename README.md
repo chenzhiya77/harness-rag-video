@@ -7,7 +7,7 @@
 | 路径 | 内容 |
 | --- | --- |
 | `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz。详见其中的 README |
-| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v12、F8a / F8b v9、F8r，F9 – F12；带标注版 + `_clean` 干净版；40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v12 和这两张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
+| `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F1 是第 26 轮照预演机位重出的，F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v12、F8a / F8b v9、F8r，F9 – F12；带标注版 + `_clean` 干净版；6–26 s 镜头曲线 `ch2_F1_curve.svg`，40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v12 和这三张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
@@ -26,11 +26,12 @@ npm run studio
 COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 第一章 v2（64 s，1920 帧）；RANGE=1710-1919 只渲 57–64 s
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919  # 第一章静帧：参数是秒，f<帧号> 按帧；f1919 = 末帧 = 第二章首帧
 npm run sfx:ch1 && npm run sfx:desert                              # 重新生成第一章 / 大漠片头音效（public/*.wav，需要 numpy）
-COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（26–58 s 3D 粗模预演）；没有 GPU 时加 GL=swangle，SCALE=0.5 出半尺寸，CONC=2 并行
-FRAMES=420,639 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 26) × 30；PROPS='{"hud":false}' 去掉 HUD，FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
+COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（6–58 s 3D 粗模预演）；没有 GPU 时加 GL=swangle，SCALE=0.5 出半尺寸，CONC=2 并行，RANGE=0-750 只渲 6–31 s
+FRAMES=1020,1239 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 6) × 30；PROPS='{"hud":false,"flash":false}' 去掉 HUD 和 26.0 s 的白闪，FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
+python3 ../ch2_concept/previz_export.py sky                  # 只重导 6–26 s（m15.py）→ public/ch2previz/sky.json、galaxy.bin、cloud_h.bin，scene.json 一个字节都不动，约 30 s
                                                              # Windows 上要 PYTHONUTF8=1；导出和 Linux 版差最后一位小数（镜头 / 鸟 / 云的取整、地形），提交时只带有意改的部分
-                                                             # public/ch2previz/f8m|f8w|f8a|f8r|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）
+                                                             # public/ch2previz/f8m|f8w|f8a|f8r|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）；f1 … f5.jpg 是 6–26 s 的（640×360，JPEG 质量 85）
 python3 ../ch2_concept/svgjpg.py thumb concept/ch2/out/ch2_F8m_clean.svg public/ch2previz/f8m.svg   # 重出缩略图（输入可以是 SVG / PNG / JPG，默认 640×360）
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
@@ -38,6 +39,9 @@ cd ch2_concept
 python3 <帧脚本>.py         # 输出到 out*/；脚本默认工作目录为 /data/ch2_concept
                             # Windows：/data 用目录联接指向仓库根（mklink /J E:\data <仓库>），字体放 E:\usr\share\fonts\google-noto-cjk\，
                             # 先 set PYTHONUTF8=1（Python 默认 cp936，脚本按 UTF-8 读源码和中文）
+python3 m15.py                            # 6–26 s 运动模型（第 26 轮）：打印路线、速度、俯冲、三条臂、开场的蚀、撞击、坠落的读数
+python3 frames.py F1 1.0                  # F1 0:11 星系现身（机位取 m15.py 的 11.0 s）；F2–F5 同理 → out/F?_full.png（交付图 concept/ch2/out/ch2_F?.jpg 是它存的 JPEG）
+python3 curve15.py                        # 6–26 s 镜头曲线（m15.py）→ out/ch2_F1_curve.png（本地，不入库）+ harness-rag-opening/concept/ch2/out/ch2_F1_curve.svg（要 matplotlib）
 python3 curve8.py && python3 layout8.py   # 40–58 s 镜头曲线 / 机位布局（运动模型 m8.py）→ out/*.png（本地，不入库），同时直接写 harness-rag-opening/concept/ch2/out/ch2_F8_curve.svg、ch2_F8_layout.svg（svgjpg.py 包 JPEG；要 matplotlib）
 python3 f7bend25.py && python3 f7bend25_notes.py   # F7 0:40 蔓延，按河湾重出（第 25 轮；机位、叶子、关系网、水下取 previz，光和色按关键帧；约 25 s）→ out25/，交付图拷到 concept/ch2/out/；F7_DEBUG=1 另存叶子遮罩，F7_NO_OU=1 等做 A/B
 ```

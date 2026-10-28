@@ -6,6 +6,8 @@
  */
 import * as THREE from 'three';
 import {Seg8World} from './world8';
+import {SkyWorld} from './world1';
+import type {SkyData, SkyInfo} from './world1';
 
 type Row = number[];
 /** v6 · 40–58 s rows from m8 (u; leaf [x, y, z, θ], lant [x, y, z, on] at 60 Hz from seg8.t0) */
@@ -23,6 +25,8 @@ export interface FrameInfo {
   uw?: boolean;
   /** waterline across the frame (fraction from the top) while the lens straddles the surface */
   split?: number | null;
+  /** v8 · 6–26 s (world1.ts): screen positions and readouts of the nebula section */
+  sky?: SkyInfo;
 }
 export interface PrevizData {
   m_per_u: number; t0: number; t1: number; fps_samples: number;
@@ -209,8 +213,10 @@ export class World {
   xzEntPos0 = new THREE.Vector3();
   dotTex: THREE.Texture;
   s8: Seg8World | null = null;
+  s1: SkyWorld | null = null;
 
-  constructor(canvas: HTMLCanvasElement, D: PrevizData, heights: Float32Array, wet: Uint8Array, W: number, H: number) {
+  constructor(canvas: HTMLCanvasElement, D: PrevizData, heights: Float32Array, wet: Uint8Array, W: number, H: number,
+              sky?: {D: SkyData; galaxy: ArrayBuffer; cloud: Float32Array}) {
     this.D = D;
     this.W = W;
     this.H = H;
@@ -482,6 +488,8 @@ export class World {
 
     // ---- v6: 40–58 s (F7 → 入水 → 莲根殿堂) builds on top of everything above
     if (D.seg8) this.s8 = new Seg8World(this);
+    // ---- v8: 6–26 s (星云段) is its own scene and camera (galaxy units), drawn with the same renderer
+    if (sky) this.s1 = new SkyWorld(r, sky.D, sky.galaxy, sky.cloud, W, H);
   }
 
   sample(t: number) {
@@ -491,6 +499,7 @@ export class World {
   }
 
   render(t: number): FrameInfo {
+    if (this.s1 && t < this.s1.t1) return this.s1.frame(t);
     const D = this.D;
     const {cam, bird, i} = this.sample(t);
     const K = D.keys;
