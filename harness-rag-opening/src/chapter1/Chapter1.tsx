@@ -18,7 +18,7 @@ import {Constellation, Provenance, Ribbons, WikiPage, pageFlyFade} from './Wiki'
 import {Finale} from './Finale';
 import {Hud} from './Hud';
 import {CardMounds, Land, LandFore} from './Land';
-import {useCh1Part} from './layers';
+import {Ch1Mute, useCh1Part} from './layers';
 
 const W = 1920;
 const H = 1080;
@@ -152,6 +152,7 @@ export const Chapter1: React.FC = () => {
   const {fps} = useVideoConfig();
   const t = frame / fps;
   const show = useCh1Part();
+  const mute = React.useContext(Ch1Mute);
   return (
     <AbsoluteFill style={{background: show('bg') ? '#0A0820' : undefined, overflow: 'hidden'}}>
       {t >= B.xfA - 0.05 && (show('sky') || show('land')) ? <Backdrop t={t} sky={show('sky')} land={show('land')} /> : null}
@@ -161,7 +162,7 @@ export const Chapter1: React.FC = () => {
       {on('hud') && show('hud') ? <Hud t={t} /> : null}
       {show('world') ? <Portal t={t} /> : null}
       {on('finish') && show('finish') ? <Finish frame={frame} /> : null}
-      {on('audio') && show('audio') ? <Audio src={staticFile('sfx_ch1.wav')} /> : null}
+      {on('audio') && show('audio') && !mute ? <Audio src={staticFile('sfx_ch1.wav')} /> : null}
     </AbsoluteFill>
   );
 };

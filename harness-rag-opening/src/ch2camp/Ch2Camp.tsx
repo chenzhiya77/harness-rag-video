@@ -68,7 +68,8 @@ const EMBER_END = (() => {
   return {x: P0.x + (D * (BOOKEND.ember.x - CX)) / F, y: P0.y - (D * (BOOKEND.ember.y - HOR)) / F, z: P0.z + D};
 })();
 
-const Subtitle: React.FC<{text: string; o: number}> = ({text, o}) =>
+/** the keyframes' subtitle (camp24_notes); Ch2Animatic uses it for 6–62.2 s too */
+export const Subtitle: React.FC<{text: string; o: number}> = ({text, o}) =>
   o <= 0.002 ? null : (
     <div style={{position: 'absolute', left: 0, right: 0, top: H - 104 - 37, display: 'flex', justifyContent: 'center', opacity: o}}>
       <div style={{fontFamily: SANS, fontWeight: 500, fontSize: 40, lineHeight: '58px', color: 'rgba(246,242,255,0.96)', background: 'rgba(10,8,28,0.59)', borderRadius: 37, padding: '8px 34px'}}>{text}</div>
@@ -169,13 +170,15 @@ const EmberDot: React.FC<{x: number; y: number; o: number}> = ({x, y, o}) => (
 );
 
 /** noHold (check): no frozen chapter-1 frame at the start, the split layers from frame 0 (identity there, should equal F0);
- *  still='static' (check): the camp's own motion off */
-export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; noHold?: boolean; still?: 'static' | ''}> = ({
+ *  still='static' (check): the camp's own motion off; hang (r29, the animatic turns it on): ①② come out of the eye hanging on the
+ *  bead, as the return takes them through the window, and hop into the sentence from there (answer.ts) */
+export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; noHold?: boolean; still?: 'static' | ''; hang?: boolean}> = ({
   hud = true,
   grain = true,
   subs = true,
   noHold = false,
   still = '',
+  hang = false,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -232,7 +235,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
       sparks: M && still !== 'static' ? sparksAt(t, M, fire) : undefined,
       sparkDepth: 4.216,
       question: flying && inA ? qRef.current!.at(t, c, pan) : undefined,
-      answer: flying && inB ? aRef.current!.at(t, c, pan, EYE_PX, DUCK_Z) : undefined,
+      answer: flying && inB ? aRef.current!.at(t, c, pan, EYE_PX, DUCK_Z, hang) : undefined,
       layers: still === 'static' ? staticLayers(campLayers(t, M)) : campLayers(t, M, flying),
       wall: RISE.wall(r),
       finish: RISE.campFinish(r),

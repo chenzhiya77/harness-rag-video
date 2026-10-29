@@ -343,8 +343,9 @@ const HitCard: React.FC<{t: number; S: SkyData; p02: [number, number] | null; p0
 };
 
 /** warm: render this time first, then the frame (regression check that 40–58 s puts the shared scene back for t < 40);
- *  flash: false leaves out the 26.0 s white flash (regression check of the 3D layer against the 26–58 s baseline) */
-export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}> = ({hud = true, warm, flash = true}) => {
+ *  flash: false leaves out the 26.0 s white flash (regression check of the 3D layer against the 26–58 s baseline);
+ *  silk (r29, the animatic turns it on): the silver silk in the hall, the one to 「莫贺延碛」 flashing at 52.8–53.1 s (world8.ts) */
+export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean; silk?: boolean}> = ({hud = true, warm, flash = true, silk = false}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const t = PREVIZ_T0 + frame / fps;
@@ -378,6 +379,7 @@ export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}
   useLayoutEffect(() => {
     if (!ready || !worldRef.current) return;
     const h = delayRender('ch2 previz: frame');
+    if (worldRef.current.s8) worldRef.current.s8.silk = silk;
     if (warm !== undefined) worldRef.current.render(warm);
     setInfo(worldRef.current.render(t));
     continueRender(h);

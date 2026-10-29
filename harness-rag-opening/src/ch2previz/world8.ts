@@ -50,6 +50,30 @@ const AIR_MIN = 0.12; // u: lowest air-pass camera (the pads float 0.1 u above t
 const UW_MAX = -0.08; // u: highest water-pass camera
 const FOG_UW = 0.045; // FogExp2 density under water (1/e at ~8 m, sketch8 fades objects with exp(-d / 8 m))
 
+/** r29 · the silver silk (page links) from 「玄奘」's 藕, as F8r draws it (reveal25.py): [leaf (F7's names), the one that flashes].
+ *  707 莫贺延碛, 296 伊吾, 311 瓜州; 57 玉门关 has had no stem or 藕 in the hall since r25 moved it off the entry point */
+const SILK_LINKS: [number, boolean][] = [[707, true], [296, false], [311, false]];
+/** the flash runs from 玄奘's end to 莫贺延碛's in 52.8–53.1 s, eased in so that it is a fifth of the way at 52.9 s (F8r) */
+const SILK_T0 = 52.8, SILK_D = 0.3, SILK_P = Math.log(0.2) / Math.log(1 / 3);
+/** brightness: every link dim all along (§6.4 丝一直都在); the one to 莫贺延碛 lit from the flash on (F8b) */
+const SILK_DIM = 0.1, SILK_LIT = 0.45;
+const SILK_VS = /* glsl */ `
+  varying float vS; varying vec3 vW;
+  void main() {
+    vS = uv.x;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vW = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`;
+const SILK_FS = /* glsl */ `
+  uniform vec3 uCol; uniform float uBase, uHead, uFlash, uMu;
+  varying float vS; varying vec3 vW;
+  void main() {
+    float d = vS - uHead;
+    float glow = uBase + uFlash * (1.8 * exp(-d * d / 0.0009) + (d < 0.0 ? 0.5 * exp(d / 0.12) : 0.0));
+    gl_FragColor = vec4(uCol * glow * exp(-length(vW - cameraPosition) * uMu / 8.0), 1.0);
+  }`;
+
 const VERT = /* glsl */ `
   varying vec3 vW;
   void main() {
@@ -100,6 +124,10 @@ export class Seg8World {
   threads: THREE.Mesh[] = [];
   /** r28: the return (world28.ts) draws its own threads from the answer bead from 58.0 s on */
   threadsOff = false;
+  /** r29: the silver silk (SILK_LINKS), set by Ch2Previz `silk` (the animatic turns it on). Built on first use, so with it off the
+   *  scene -- its object ids, and with them the draw order -- is exactly as before */
+  silk = false;
+  silkObjs: {group: THREE.Group; mats: THREE.ShaderMaterial[]; curves: THREE.CatmullRomCurve3[]; hot: boolean[]; head: THREE.Sprite} | null = null;
   airOnly: THREE.Object3D[] = [];
   padM0: Float32Array; // the pads' instance matrices as 26–40 s draws them
   padLayer: Uint8Array; // per pad: layer that keeps the draw order (a later pad stays above every earlier pad it overlaps)
@@ -616,6 +644,84 @@ export class Seg8World {
     return clamp(i - this.off, 0, this.w.D.seg8!.leaf.length - 1);
   }
 
+  /** the silk, laid as F8r lays it: from the top of 「玄奘」's 藕 (0.62 of the way to its middle, turned 0.9 rad up towards the other 藕)
+   *  to the side of the linked 藕 (turned 0.55 rad up), sagging upwards in between (0.1 m for the one that flashes, 0.55 m for the rest) */
+  buildSilk() {
+    const w = this.w, D = w.D, S8 = D.seg8!, L = D.leaves, mu = this.mu, Y = new THREE.Vector3(0, 1, 0);
+    const FACE = v3(S8.face), AX = v3(S8.face_n).normalize().negate();
+    const skin = (c: THREE.Vector3, ax: THREE.Vector3, r: number, toward: THREE.Vector3, along: number, up: number) => {
+      const p = c.clone().addScaledVector(ax, along);
+      const side = toward.clone().sub(p);
+      side.addScaledVector(ax, -side.dot(ax));
+      side.y = 0;
+      side.normalize();
+      return p.addScaledVector(side, Math.cos(up) * r).addScaledVector(Y, Math.sin(up) * r);
+    };
+    const group = new THREE.Group(), mats: THREE.ShaderMaterial[] = [], curves: THREE.CatmullRomCurve3[] = [], hot: boolean[] = [];
+    for (const [leaf, flash] of SILK_LINKS) {
+      // the 藕 the export laid under this leaf's stem
+      const st = S8.stems.find((s) => Math.hypot(s[0] - L.x[leaf], s[2] - L.z[leaf]) < 0.05);
+      if (!st) continue;
+      let root: number[] | null = null, best = 1.0;
+      for (const r of S8.roots) {
+        const dd = Math.hypot((r[0] + r[3]) / 2 - st[3], (r[2] + r[5]) / 2 - st[5]);
+        if (dd < best) {
+          best = dd;
+          root = r;
+        }
+      }
+      if (!root) continue;
+      const Q0 = v3(root, 0), Q1 = v3(root, 3), C2 = Q0.clone().add(Q1).multiplyScalar(0.5), ax2 = Q1.clone().sub(Q0), L2 = ax2.length();
+      ax2.normalize();
+      const a = skin(FACE, AX, S8.face_r, C2, (0.62 * S8.root_len) / 2, 0.9);
+      const b = skin(C2, ax2, root[6], FACE, clamp(FACE.clone().sub(C2).dot(ax2), -0.25 * L2, 0.25 * L2), 0.55);
+      const m = a.clone().add(b).multiplyScalar(0.5).addScaledVector(Y, (flash ? 0.1 : 0.55) / mu);
+      const pts = [a, a.clone().lerp(m, 0.45).addScaledVector(Y, (flash ? 0.1 : 0.22) / mu), m, b.clone().lerp(m, 0.5).addScaledVector(Y, 0.05 / mu), b];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {uCol: {value: dv('#DDEBFF')}, uBase: {value: SILK_DIM}, uHead: {value: -1}, uFlash: {value: 0}, uMu: {value: mu}},
+        vertexShader: SILK_VS,
+        fragmentShader: SILK_FS,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 200, 0.003 / mu, 6, false), mat));
+      mats.push(mat);
+      curves.push(curve);
+      hot.push(flash);
+    }
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({map: w.dotTex, color: lin('#DDEBFF'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false}));
+    head.visible = false;
+    group.add(head);
+    this.uw.add(group);
+    return {group, mats, curves, hot, head};
+  }
+
+  updateSilk(t: number) {
+    if (!this.silk) {
+      if (this.silkObjs) this.silkObjs.group.visible = false;
+      return;
+    }
+    if (!this.silkObjs) this.silkObjs = this.buildSilk();
+    const {group, mats, curves, hot, head} = this.silkObjs;
+    group.visible = true;
+    const s = Math.pow(clamp((t - SILK_T0) / SILK_D), SILK_P);
+    const flash = t >= SILK_T0 ? 1 - sstep(SILK_T0 + SILK_D, SILK_T0 + SILK_D + 0.15, t) : 0;
+    mats.forEach((m, k) => {
+      m.uniforms.uBase.value = hot[k] ? SILK_DIM + (SILK_LIT - SILK_DIM) * sstep(52.85, 53.3, t) : SILK_DIM;
+      m.uniforms.uHead.value = hot[k] ? s : -1;
+      m.uniforms.uFlash.value = hot[k] ? flash : 0;
+    });
+    const k0 = hot.indexOf(true);
+    head.visible = k0 >= 0 && flash > 0.002;
+    if (head.visible) {
+      head.position.copy(curves[k0].getPointAt(s));
+      head.scale.setScalar(0.1);
+      (head.material as THREE.SpriteMaterial).opacity = 0.9 * flash;
+    }
+  }
+
   updateStem(L8: number[]) {
     const D = this.w.D, S8 = D.seg8!, ST = D.stand!, TW = D.T_W, sb = S8.stem_base;
     const sx = TW[0], sz = TW[2];
@@ -804,6 +910,7 @@ export class Seg8World {
       m.position.copy(A).add(B).multiplyScalar(0.5);
       m.scale.set(0.006 / mu, len, 0.006 / mu);
     });
+    this.updateSilk(t);
 
     // ---- passes: air / water / over-under (dome port: the waterline crosses the lens while |y| < RHO)
     const y0 = C.position.y, ym = y0 * mu;

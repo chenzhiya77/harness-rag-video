@@ -13,6 +13,7 @@
 | `Ch2Bookend` | 开发合成（`src/dev/Ch2Bookend.tsx`）：定格第一章第 1919 帧 = 第二章首帧 F0；`PROPS='{"end":true}'` 是 68 s 收尾版 F12（标题换成第二章，九层楼的门暖一下，#02、#07 变亮，篝火上空一粒暖光）。要 `GL=angle` | — |
 | `Ch2Camp` | 第二章 0–6 s、62.2–68 s 的 2.5D 篝火段（WebGL2 合成关键帧的层，30fps · 68 s，帧号 = 章节时间 × 30，6–62.2 s 是黑场；见第 10 节）。要 `GL=angle` | — |
 | `Ch1Parts` | 开发合成（`src/dev/Ch1Parts.tsx`）：只渲第一章末帧的某几部分，透明底（`PROPS='{"parts":["land"]}'`），出 `Ch2Camp` 用的 `public/ch2camp/ch1/` | — |
+| `Ch2Animatic` | 第二章「一问到底」整章 animatic（30fps · 68 s · 2040 帧，帧号 = 章节时间 × 30）：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 套 `Ch2Previz`，加字幕和时间码；见第 11 节。要 `GL=angle` | `public/sfx_ch2.wav`（临时音效） |
 
 ```bash
 npm i
@@ -23,11 +24,13 @@ npm run sfx                    # 改了节拍后重新生成 public/sfx.wav（�
 npm run sfx:desert             # 同上，生成大漠版 public/sfx_desert.wav
 npm run render:ch1             # 第一章粗分镜 → out/chapter1.mp4（2 核约 15 分钟）
 npm run sfx:ch1                # 第一章临时音效 public/sfx_ch1.wav
+npm run sfx:ch2                # 第二章临时音效 public/sfx_ch2.wav（Windows 没有 python3：npx tsx scripts/events_ch2.ts，再 python scripts/sfx_ch2.py）
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919   # 片头 / 第一章静帧：参数是秒（RAW=1），f<帧号> 按帧
 FRAMES=1020,1239 node scripts/stills.mjs out/stills                   # 第二章预演 Ch2Previz：按帧号出静帧（帧号 = (t − 6) × 30；1596 = F9，1662 = F10）
 GL=angle FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end   # 第二章首尾宽景（不给 PROPS = F0，end = F12）
 COMP=Ch2Camp RANGE=0-179 node scripts/render.mjs out/ch2_camp_0-6s.mp4                 # 第二章 2.5D 篝火段：0–6 s；RANGE=1866-2039 是 62.2–68 s（带 HUD、颗粒、字幕）
 GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧：帧号 = t × 30（90 = F0b，1944 = F11）
+COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4                         # 第二章整章 animatic（带临时声音、时间码、字幕，约 3 分钟）；PROPS='{"tc":false}' 去掉时间码，RANGE= 只渲一段
 ```
 
 ---
@@ -104,12 +107,13 @@ src/
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
   ch2previz/             第二章预演（three.js 场景 + HUD：6–26 s 星云段 world1.ts、26–40 s world.ts、40–58 s world8.ts、57–62.2 s 回程 world28.ts、HUD Ch2Previz.tsx；数据在 public/ch2previz/，回程的在 ret.json）
   ch2camp/               第二章 2.5D 篝火段 Ch2Camp（第 10 节）：model.ts 镜头模型和时间轴，motion.ts 自己的动作，question.ts 问题逐字飞，answer.ts 回答气泡，gl.ts WebGL2 合成器；贴图在 public/ch2camp/
+  ch2animatic/           第二章整章 animatic Ch2Animatic（第 11 节）：两条合成按章节时间拼起来，6–62.2 s 的字幕、时间码、临时声音
   dev/                   开发合成：MascotPose（方块马站姿透明 PNG）、Ch2Bookend（第二章首尾宽景 F0 / F12）、Ch1Parts（第一章末帧的某几部分，透明底）
-  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火；layers.ts 的 Ch1Only 只画某几部分（Ch2Camp 拆第一章末帧用，不传时第一章逐像素不变）
+  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火；layers.ts 的 Ch1Only 只画某几部分（Ch2Camp 拆第一章末帧用，不传时第一章逐像素不变），Ch1Mute 让它不出声（Ch2Animatic 用）
 assets/mascot-source/   冻结的角色源快照（分件/眼态/manifest/duckrig/keyframes/马 rig 与生成件；见其中 README）
 public/mascot/          运行层：导出后的 62 张切件 + duck.json / horse.json / motion.json
 public/ch2camp/         Ch2Camp 的贴图：ask/ 营地的层（camp.json 记层序、深度、镜头模型），ask/q/、ask/a/ 问题和回答的字形，ch1/ 第一章的几部分，wall/ 崖壁（由 ../ch2_concept/camp27_*.py 出）
-scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）、dump_ch1_cliff.ts（导出第一章崖壁上窟窗的位置，给 ../ch2_concept/camp27_wall.py）
+scripts/                 render.mjs（PROPS 传 props）、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、events_ch2.ts + sfx_ch2.py（第二章临时音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）、dump_ch1_cliff.ts（导出第一章崖壁上窟窗的位置，给 ../ch2_concept/camp27_wall.py）
 ```
 
 ## 7. 渲染备注
@@ -216,7 +220,7 @@ npm run sfx:ch1                                                     # 改了节�
 
 ## 10. 第二章 · 崖顶篝火的 2.5D 段（`Ch2Camp`）
 
-第二章（`../docs/ch2_design.md`）的开头和结尾在崖顶篝火边：0–6 s 从第一章末帧推上崖顶、提问、推进小黄鸭的右眼；62.2–68 s 从瞳孔里退出来、回答、退回宽景。6–62.2 s 是 3D 预演 `Ch2Previz`（58–62.2 s 的回程第 28 轮做好，最后落进预演开头的暗蓝 sRGB 7 / 6 / 26，62.2 s 接 `Ch2Camp`）。
+第二章（`../docs/ch2_design.md`）的开头和结尾在崖顶篝火边：0–6 s 从第一章末帧推上崖顶、提问、推进小黄鸭的右眼；62.2–68 s 从瞳孔里退出来、回答、退回宽景。6–62.2 s 是 3D 预演 `Ch2Previz`（58–62.2 s 的回程第 28 轮做好，最后落进预演开头的暗蓝 sRGB 7 / 6 / 26，62.2 s 接 `Ch2Camp`）。三段拼成的整章 animatic 见第 11 节。
 
 `Ch2Camp` 不是粗模：画面就是关键帧 F0b / F11 的层（`../ch2_concept/camp27_layers.py` 拆，`camp27_export.py` 转成 8 位 PNG，放在 `public/ch2camp/`），在 WebGL2 里按线性光叠，收尾（泛光、色调、暗角、颗粒）和 `camp24.py` 一样。
 
@@ -229,5 +233,23 @@ npm run sfx:ch1                                                     # 改了节�
 | 65.2–68 | 沿 0–1.6 s 的路倒着退回宽景，气泡缩成一粒暖光；66.6 s 起淡入收尾字，67.2 s 起就是 `Ch2Bookend`（`end=true`） |
 
 - 改节奏：镜头和时间点在 `src/ch2camp/model.ts`，动作在 `motion.ts`，问题 / 回答的字在 `question.ts` / `answer.ts`。每样会动的东西在 3.0 s / 64.8 s 都正好是关键帧的样子（`motion.ts` 的 `keyOf`），改的时候要保住这一点。
-- props：`hud`、`grain`、`subs`（默认都开）；核对用的 `still: 'static'`（3.0 s 不加动作，和 F0b 的层直接比）、`noHold`（0 s 起就用拆开的第一章，应该和 F0 一样）。
+- props：`hud`、`grain`、`subs`（默认都开）；核对用的 `still: 'static'`（3.0 s 不加动作，和 F0b 的层直接比）、`noHold`（0 s 起就用拆开的第一章，应该和 F0 一样）；`hang`（第 29 轮，默认关，`Ch2Animatic` 里开）：①② 挂在珠上从瞳孔里出来，压扁时 ① 跟着胶囊右头、② 在「延碛」上沿，63.8 / 64.2 s 跳进句尾，64.8 s 仍 = F11。
 - 要 `GL=angle`：第一章那几层和第一章同一个后端，第 0 帧才和 F0 逐像素一样。贴图怎么重出见仓库根目录的 README。
+
+## 11. 第二章 · 整章 animatic（`Ch2Animatic`）
+
+第二章（`../docs/ch2_design.md` §9）按章节时间拼成一条：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 用 `<Sequence from={180}>` 套 `Ch2Previz`，同一时刻只挂一条。两处接缝本来就落在预演的暗蓝里（sRGB 7 / 6 / 26），不用再调。帧号 = 章节时间 × 30，和 `Ch2Camp` 一样。
+
+- 自己画的一层：6–62.2 s 九句字幕（关键帧上配过的那几句，表在 `src/ch2animatic/Ch2Animatic.tsx` 的 `SUBS`，样式用 `Ch2Camp` 导出的 `Subtitle`）；左上角一行时间码（时间 · 关键帧 · 段落名 · 2.5D / 3D 白模）
+- props：`tc`、`subs`、`grain`（默认开）、`hud`（两条合成自己的开发 HUD，默认关）；`hang`、`silk`、`audio`（默认开）——`hang` / `silk` 是两条合成第 29 轮加的开关（`Ch2Camp` 的 ①② 挂着出瞳孔、`Ch2Previz` 殿堂里的银丝），关掉就是两条合成原来的样子
+- `Ch2Camp` 里冻住的第一章本来带着第一章的音轨，animatic 用 `Ch1Mute` 把它静掉
+- 临时声音 `public/sfx_ch2.wav`：`scripts/events_ch2.ts` 从两条合成的模型和预演的数据（`public/ch2previz/*.json`）导出每个出声的节拍 → `out/events_ch2.json` → `scripts/sfx_ch2.py` 合成（同 `sfx_ch1.py` 一家：轻的 pad 从 D 小调走到 D 大调，问题 / 回答是片头那段八音盒，49.85–59.2 s 水下整条过低通，19.9–20.0 s 整条静音）。银丝的时间在 `events_ch2.ts` 里照抄了一份（`world8.ts` 要 three，Node 里 import 不了），改 `world8.ts` 的 `SILK_T0` / `SILK_D` 时一起改
+- 渲出来的视频里音轨比画面晚 43 ms（AAC 编码垫在前面的 2048 个采样，MP4 里没有剪掉）
+- 核对两条合成有没有被动到：`GL=swangle` 渲同一批帧逐像素比。第一章（和 `Ch2Camp` 首尾的第一章）用软件渲染时同一帧会有几种结果，改代码之前也一样，按「重渲几遍里有没有和改前一样的」判
+
+```bash
+COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4                          # 整章（GL=angle，本机约 3 分钟）
+COMP=Ch2Animatic RANGE=1818-1956 node scripts/render.mjs out/ch2_animatic_60.6-65.2s.mp4  # 只渲一段（帧号 = t × 30）
+GL=angle FRAMES=90,1587,1944 COMP=Ch2Animatic PROPS='{"tc":false}' node scripts/stills.mjs out/anim   # 单帧
+npm run sfx:ch2                                                                         # 改了节拍后重新生成声音
+```

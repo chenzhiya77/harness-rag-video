@@ -6,7 +6,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz（6–62.2 s 3D 粗模）、第二章 0–6 s / 62.2–68 s 的 2.5D 篝火段 `Ch2Camp`。详见其中的 README |
+| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz（6–62.2 s 3D 粗模）、第二章 0–6 s / 62.2–68 s 的 2.5D 篝火段 `Ch2Camp`、第二章整章 animatic `Ch2Animatic`（0–68 s，带临时声音）。详见其中的 README |
 | `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F1 是第 26 轮照预演机位重出的，F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v12、F8a / F8b v9、F8r，F9 – F12（F9 / F10 是第 28 轮照预演机位重出的）；带标注版 + `_clean` 干净版；6–26 s 镜头曲线 `ch2_F1_curve.svg`，40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v12 和这三张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
@@ -26,8 +26,11 @@ npm run studio
 COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4      # 第一章 v2（64 s，1920 帧）；RANGE=1710-1919 只渲 57–64 s
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919  # 第一章静帧：参数是秒，f<帧号> 按帧；f1919 = 末帧 = 第二章首帧
 npm run sfx:ch1 && npm run sfx:desert                              # 重新生成第一章 / 大漠片头音效（public/*.wav，需要 numpy）
+npm run sfx:ch2                                                    # 第二章临时声音 public/sfx_ch2.wav（scripts/events_ch2.ts 导出节拍 → scripts/sfx_ch2.py 合成）；Windows 没有 python3 就分两步：npx tsx scripts/events_ch2.ts，再 python scripts/sfx_ch2.py
+COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4      # 第二章整章 animatic（0–68 s、2040 帧，帧号 = 章节时间 × 30；带临时声音、时间码、字幕；默认 GL=angle，本机约 3 分钟）；PROPS='{"tc":false}' 去掉时间码，'{"hud":true}' 带两条合成的开发 HUD，'{"hang":false,"silk":false}' 是两条合成原来的样子；RANGE=1572-1626 只渲 52.4–54.2 s（render.mjs 也认 PROPS）
+GL=angle FRAMES=90,1587,1944 COMP=Ch2Animatic node scripts/stills.mjs out/anim   # 整章单帧：帧号 = t × 30（90 = F0b，1587 = 52.9 s，1944 = F11）
 COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（6–62.2 s 3D 粗模预演，1686 帧）；没有 GPU 时加 GL=swangle（逐像素核对也要用它），SCALE=0.5 出半尺寸，CONC=2 并行，RANGE=0-750 只渲 6–31 s，RANGE=1560-1685 只渲 58–62.2 s 回程
-FRAMES=1020,1239 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 6) × 30（59.2 s = F9 是 1596，61.4 s = F10 是 1662）；PROPS='{"hud":false,"flash":false}' 去掉 HUD 和 26.0 s 的白闪（回程的挂水、白、暗蓝是画面内容，不受影响），FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）
+FRAMES=1020,1239 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 6) × 30（59.2 s = F9 是 1596，61.4 s = F10 是 1662）；PROPS='{"hud":false,"flash":false}' 去掉 HUD 和 26.0 s 的白闪（回程的挂水、白、暗蓝是画面内容，不受影响），FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）；PROPS='{"silk":true}' 加殿堂里的银丝（第 29 轮，animatic 里默认开）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
 python3 ../ch2_concept/previz_export.py sky                  # 只重导 6–26 s（m15.py）→ public/ch2previz/sky.json、galaxy.bin、cloud_h.bin，scene.json 一个字节都不动，约 30 s
 python3 ../ch2_concept/previz_export.py ret                  # 只重导 57–62.2 s 回程（m28.py）→ public/ch2previz/ret.json，scene.json、sky.json 都不动；两份 previz_export.py（ch2_concept/、concept/ch2/）要同步
@@ -35,7 +38,7 @@ python3 ../ch2_concept/previz_export.py ret                  # 只重导 57–62
                                                              # public/ch2previz/f8m|f8w|f8a|f8r|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）；f1 … f5.jpg 是 6–26 s 的，f9、f10.jpg 是回程的（640×360，JPEG 质量 85–86）
 python3 ../ch2_concept/svgjpg.py thumb concept/ch2/out/ch2_F8m_clean.svg public/ch2previz/f8m.svg   # 重出缩略图（输入可以是 SVG / PNG / JPG，默认 640×360）
 COMP=Ch2Camp node scripts/render.mjs out/ch2_camp.mp4      # 第二章 0–6 s、62.2–68 s 的 2.5D 篝火段（68 s、30 fps，帧号 = 章节时间 × 30，6–62.2 s 是黑场）；RANGE=0-179 只渲 0–6 s，RANGE=1866-2039 只渲 62.2–68 s；用默认 GL=angle（第一章那几层要和第一章同一个后端）；带 HUD、颗粒、字幕
-GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧（3.0 s = F0b，64.8 s = F11）；PROPS 里 hud / grain / subs 设 false 关掉 HUD、颗粒、字幕；SCALE=1 FMT=png 出原大
+GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧（3.0 s = F0b，64.8 s = F11）；PROPS 里 hud / grain / subs 设 false 关掉 HUD、颗粒、字幕，hang 设 true 让 ①② 挂着出瞳孔（第 29 轮，animatic 里默认开）；SCALE=1 FMT=png 出原大
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept

@@ -35,15 +35,27 @@ export const A_T = {out: 62.25, land: 63.0, flat: 63.25, done: 64.45, shrink: 65
 const N_PRE = 4;
 /** the bubble shrinks to here (keyframe px on its plane): just above the fire */
 const EMBER: [number, number] = [1150, 300];
+/** r29 `hang`: ①② come out of the eye hanging on the bead, as the return (Ch2Previz, F10) takes them through the window -- there
+ *  ① #02 sits at 160°, ② #07 at 100°, 1.27 R from the bead's centre, radius 0.23 R. The camera turned round in the black, so here
+ *  left and right swap (like the lantern's highlight): ① 20°, ② 80°. ① rides the capsule's right end as it stretches, ② stays over
+ *  「延碛」; each hops into its place when its clause is written (same time and place as before, so 64.8 s is still F11) */
+const HANG_DEG = [20, 80];
+const HANG_R = 0.23;
+const HANG_GAP = 0.04;
+const HOP_ARC = 18;
 
 export class Answer {
   meta: AMeta;
   /** when each item comes out (s; the bead's own glyphs are there from the start) */
   tOut: number[];
   bead: {c: [number, number]; r: number};
+  /** per item: which source bead it is (0 = ①, 1 = ②), −1 for the rest */
+  beadNo: number[];
 
   constructor(meta: AMeta) {
     this.meta = meta;
+    let nb = 0;
+    this.beadNo = meta.items.map((it) => (it.kind === 'bead' ? nb++ : -1));
     const [, y0, , y1] = meta.bubble;
     const hh = (y1 - y0) / 2;
     // the bead: a circle as tall as the capsule, around the gold 「莫贺延碛」
@@ -66,8 +78,8 @@ export class Answer {
     this.tOut = raw.map((r) => (r < 0 ? -1e9 : A_T.flat + (r / span) * (A_T.done - 0.1 - A_T.flat)));
   }
 
-  /** eye: the 呆萌 right eye's centre (keyframe px) on the duck's plane at eyeDepth */
-  at(t: number, cam: {x: number; y: number; z: number}, pan: [number, number], eye: [number, number], eyeDepth: number): AnswerDraw {
+  /** eye: the 呆萌 right eye's centre (keyframe px) on the duck's plane at eyeDepth; hang (r29): ①② come out on the bead (HANG_DEG) */
+  at(t: number, cam: {x: number; y: number; z: number}, pan: [number, number], eye: [number, number], eyeDepth: number, hang = false): AnswerDraw {
     const out: AnswerDraw = {bubble: null, glyphs: [], beads: [], img: [], em: []};
     if (t < A_T.out) return out;
     // (PIL fills a rounded rectangle up to and including its end coordinate: in F11 the capsule reaches a quarter px further right / down)
@@ -154,17 +166,39 @@ export class Answer {
             cx: p.x, cy: p.y, m: zs * (0.9 + 0.1 * e), rot: 0, halo: c.halo, inner: c.inner, col: c.col, opacity: clamp(u * 1.6) * textFade,
           });
         } else if (it.kind === 'bead') {
-          if (age < 0) return;
-          // the source bead drops into its place at the end of its clause, with a small bounce
-          const u = clamp(age / 0.35);
-          const drop = -(1 - easeOutCubic(u)) * 26 + (age > 0.18 ? Math.sin(Math.PI * clamp((age - 0.18) / 0.17)) * 3 : 0);
-          const p = map(it.x, it.y + drop);
-          const o = clamp(u * 3) * textFade;
-          out.beads.push({rect: it.rect!, anchor: [it.x - it.origin![0], it.y - it.origin![1]], cx: p.x, cy: p.y, m: zs, opacity: o});
+          if (age < 0 && !hang) return;
           const rr = it.rr ?? 12.09;
+          const bounce = age > 0.18 ? Math.sin(Math.PI * clamp((age - 0.18) / 0.17)) * 3 : 0;
+          let p: {x: number; y: number}, o: number, k = 1;
+          if (!hang) {
+            // the source bead drops into its place at the end of its clause, with a small bounce
+            const u = clamp(age / 0.35);
+            const drop = -(1 - easeOutCubic(u)) * 26 + bounce;
+            p = map(it.x, it.y + drop);
+            o = clamp(u * 3) * textFade;
+          } else {
+            // r29: it has been hanging on the bead since it came out of the eye; on the capsule ① rides the right end, ② stays over 「延碛」;
+            // it shrinks from the return's size (0.23 of the bead) to F11's while the bead flattens, then hops into its place
+            const u2 = sstep(A_T.land, A_T.flat, t);
+            const rB = hh * HANG_R * (1 - u2) + rr * u2;
+            const d = hh + rB + HANG_GAP * hh;
+            const no = this.beadNo[i], th = (HANG_DEG[no] * Math.PI) / 180;
+            const ox = no === 0 ? cB[0] + hw - hh : S0[0], oy = no === 0 ? cB[1] : S0[1];
+            const hx = ox + d * Math.cos(th), hy = oy - d * Math.sin(th);
+            const u = clamp(age / 0.35);
+            if (age < 0) {
+              p = map(hx, hy);
+              k = rB / rr;
+            } else if (u < 1) {
+              const e = easeOutCubic(u);
+              p = map(hx + (it.x - hx) * e, hy + (it.y - hy) * e - Math.sin(Math.PI * u) * HOP_ARC + bounce);
+            } else p = map(it.x, it.y + bounce);
+            o = textFade;
+          }
+          out.beads.push({rect: it.rect!, anchor: [it.x - it.origin![0], it.y - it.origin![1]], cx: p.x, cy: p.y, m: zs * k, opacity: o});
           const a1 = Lc(255, 170, 70), a2 = Lc(255, 160, 60);
-          out.em.push({x: p.x, y: p.y, sg: rr * 1.6 * zs, r: a1[0], g: a1[1], b: a1[2], amp: 0.5 * o});
-          out.em.push({x: p.x, y: p.y, sg: rr * 4.0 * zs, r: a2[0], g: a2[1], b: a2[2], amp: 0.1 * o});
+          out.em.push({x: p.x, y: p.y, sg: rr * 1.6 * zs * k, r: a1[0], g: a1[1], b: a1[2], amp: 0.5 * o});
+          out.em.push({x: p.x, y: p.y, sg: rr * 4.0 * zs * k, r: a2[0], g: a2[1], b: a2[2], amp: 0.1 * o});
         } else if (it.kind === 'cursor') {
           if (t < A_T.flat - 0.05) return;
           // while writing: just right of the newest item; then its F11 place, breathing (1 at F11)

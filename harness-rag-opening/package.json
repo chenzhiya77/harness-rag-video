@@ -15,6 +15,7 @@
     "sfx:desert": "tsx scripts/events.ts && THEME=desert python3 scripts/sfx.py",
     "sky:desert": "python3 scripts/desert_sky.py",
     "sfx:ch1": "tsx scripts/events_ch1.ts && python3 scripts/sfx_ch1.py",
+    "sfx:ch2": "tsx scripts/events_ch2.ts && python3 scripts/sfx_ch2.py",
     "render:ch1": "COMP=Chapter1 CONC=2 node scripts/render.mjs out/chapter1.mp4"
   },
   "dependencies": {

@@ -11,6 +11,8 @@ import React from 'react';
  */
 export type Ch1Part = 'bg' | 'sky' | 'land' | 'world' | 'fore' | 'cliff' | 'tower' | 'camp' | 'ridge' | 'motes' | 'title' | 'hud' | 'finish' | 'audio';
 export const Ch1Only = React.createContext<ReadonlySet<Ch1Part> | undefined>(undefined);
+/** 第二章整章 animatic 用（第 29 轮）：Ch2Camp 里冻住的第一章不出声（animatic 有自己的音轨）。默认 false，第一章照旧 */
+export const Ch1Mute = React.createContext(false);
 export const useCh1Part = () => {
   const only = React.useContext(Ch1Only);
   return (k: Ch1Part) => !only || only.has(k);
