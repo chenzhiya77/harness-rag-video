@@ -18,6 +18,7 @@ import {Constellation, Provenance, Ribbons, WikiPage, pageFlyFade} from './Wiki'
 import {Finale} from './Finale';
 import {Hud} from './Hud';
 import {CardMounds, Land, LandFore} from './Land';
+import {useCh1Part} from './layers';
 
 const W = 1920;
 const H = 1080;
@@ -25,7 +26,7 @@ const SKIP: string[] = ((getInputProps() as {skip?: string[]}).skip ?? []) as st
 const on = (k: string) => !SKIP.includes(k);
 
 // ---------------------------------------------------------------- backdrop: night sky + the land (screen space, parallax on the camera)
-const Backdrop: React.FC<{t: number}> = ({t}) => {
+const Backdrop: React.FC<{t: number; sky?: boolean; land?: boolean}> = ({t, sky = true, land = true}) => {
   const c = cam(t);
   const stars = useMemo(() => {
     const r = rng(5151);
@@ -33,7 +34,7 @@ const Backdrop: React.FC<{t: number}> = ({t}) => {
   }, []);
   const hy = Math.max(470, Math.min(760, 560 + (540 - c.y) * 0.3));
   return (
-    <AbsoluteFill style={{background: 'radial-gradient(120% 90% at 50% 38%, #221B5A 0%, #14103A 48%, #0A0820 100%)'}}>
+    <AbsoluteFill style={{background: sky ? 'radial-gradient(120% 90% at 50% 38%, #221B5A 0%, #14103A 48%, #0A0820 100%)' : undefined}}>
       <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
         <defs>
           <radialGradient id="c1Horizon">
@@ -41,13 +42,13 @@ const Backdrop: React.FC<{t: number}> = ({t}) => {
             <stop offset={1} stopColor="#7A5CD6" stopOpacity={0} />
           </radialGradient>
         </defs>
-        {stars.map((s, i) => {
+        {sky ? stars.map((s, i) => {
           const x = frac(s.x - (c.x - 960) * 0.00003 * s.d) * W;
           const y = s.y * (hy - 10);
           return <circle key={i} cx={f1(x)} cy={f1(y)} r={s.s} fill="#DCD8FF" opacity={(0.22 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(t * s.f + s.p), 2)).toFixed(3)} />;
-        })}
-        <ellipse cx={960} cy={f1(hy)} rx={1100} ry={120} fill="url(#c1Horizon)" />
-        {on('land') ? <Land t={t} /> : null}
+        }) : null}
+        {sky ? <ellipse cx={960} cy={f1(hy)} rx={1100} ry={120} fill="url(#c1Horizon)" /> : null}
+        {land && on('land') ? <Land t={t} /> : null}
       </svg>
     </AbsoluteFill>
   );
@@ -150,16 +151,17 @@ export const Chapter1: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
+  const show = useCh1Part();
   return (
-    <AbsoluteFill style={{background: '#0A0820', overflow: 'hidden'}}>
-      {t >= B.xfA - 0.05 ? <Backdrop t={t} /> : null}
-      {t >= B.xfA - 0.05 ? <World t={t} /> : null}
-      {t >= B.xfA - 0.05 && on('land') ? <LandFore t={t} /> : null}
+    <AbsoluteFill style={{background: show('bg') ? '#0A0820' : undefined, overflow: 'hidden'}}>
+      {t >= B.xfA - 0.05 && (show('sky') || show('land')) ? <Backdrop t={t} sky={show('sky')} land={show('land')} /> : null}
+      {t >= B.xfA - 0.05 && show('world') ? <World t={t} /> : null}
+      {t >= B.xfA - 0.05 && on('land') && show('fore') ? <LandFore t={t} /> : null}
       {on('finale') ? <Finale t={t} /> : null}
-      {on('hud') ? <Hud t={t} /> : null}
-      <Portal t={t} />
-      {on('finish') ? <Finish frame={frame} /> : null}
-      {on('audio') ? <Audio src={staticFile('sfx_ch1.wav')} /> : null}
+      {on('hud') && show('hud') ? <Hud t={t} /> : null}
+      {show('world') ? <Portal t={t} /> : null}
+      {on('finish') && show('finish') ? <Finish frame={frame} /> : null}
+      {on('audio') && show('audio') ? <Audio src={staticFile('sfx_ch1.wav')} /> : null}
     </AbsoluteFill>
   );
 };

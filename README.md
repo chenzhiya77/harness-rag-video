@@ -6,7 +6,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz。详见其中的 README |
+| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz（6–58 s 3D 粗模）、第二章 0–6 s / 62.2–68 s 的 2.5D 篝火段 `Ch2Camp`。详见其中的 README |
 | `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F1 是第 26 轮照预演机位重出的，F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v12、F8a / F8b v9、F8r，F9 – F12；带标注版 + `_clean` 干净版；6–26 s 镜头曲线 `ch2_F1_curve.svg`，40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v12 和这三张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
 | `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
@@ -33,6 +33,8 @@ python3 ../ch2_concept/previz_export.py sky                  # 只重导 6–26 
                                                              # Windows 上要 PYTHONUTF8=1；导出和 Linux 版差最后一位小数（镜头 / 鸟 / 云的取整、地形），提交时只带有意改的部分
                                                              # public/ch2previz/f8m|f8w|f8a|f8r|f8b.svg：HUD 弹出的概念图缩略图，SVG 里包一张 640×360 JPEG（经 GitHub 连接提交时只能推文本文件）；f1 … f5.jpg 是 6–26 s 的（640×360，JPEG 质量 85）
 python3 ../ch2_concept/svgjpg.py thumb concept/ch2/out/ch2_F8m_clean.svg public/ch2previz/f8m.svg   # 重出缩略图（输入可以是 SVG / PNG / JPG，默认 640×360）
+COMP=Ch2Camp node scripts/render.mjs out/ch2_camp.mp4      # 第二章 0–6 s、62.2–68 s 的 2.5D 篝火段（68 s、30 fps，帧号 = 章节时间 × 30，6–62.2 s 是黑场）；RANGE=0-179 只渲 0–6 s，RANGE=1866-2039 只渲 62.2–68 s；用默认 GL=angle（第一章那几层要和第一章同一个后端）；带 HUD、颗粒、字幕
+GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧（3.0 s = F0b，64.8 s = F11）；PROPS 里 hud / grain / subs 设 false 关掉 HUD、颗粒、字幕；SCALE=1 FMT=png 出原大
 
 # 概念帧（Python 3.13 + numpy / opencv-python-headless / Pillow）
 cd ch2_concept
@@ -66,8 +68,8 @@ F8r 分两步：`reveal25.py` 出 `out25/reveal_raw.png`（1920×1080，不带�
 
 ```bash
 cd harness-rag-opening
-# 方块马站姿（透明 PNG，篝火帧用）：3.183 = 正常眼，5.3 = 开心
-for E in 3.183 5.3; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
+# 方块马站姿（透明 PNG，篝火帧用）：3.183 = 正常眼，4.95 = 惊讶（Ch2Camp 3.2 s 接住），5.3 = 开心
+for E in 3.183 4.95 5.3; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
 # 首尾宽景：F0 = 第一章第 1919 帧，F12 = 收尾版（要 GL=angle，和第一章同一个后端）
 GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend SCALE=1 FMT=png node scripts/stills.mjs out/bookend_0
 GL=angle BUNDLE=out/bundle_b BUNDLE_OUT=out/bundle_b FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end
@@ -81,6 +83,20 @@ python3 return24.py breach && python3 return24.py stars && python3 return24_note
 ```
 
 输出在 `ch2_concept/out24/`，`*_notes.py` 同时拷到 `harness-rag-opening/concept/ch2/out/`。
+
+### 第二章 2.5D 篝火段 `Ch2Camp` 的贴图（第 27 轮 → `harness-rag-opening/public/ch2camp/`，已入库，改了画法才要重出）
+
+```bash
+cd ch2_concept
+python3 camp27_layers.py ask          # 拆 20 层（画布留边、会动的东西各成一层、火光 / 马灯单拆、火苗 / 围巾 / 表情帧）→ out24/layers_motion/，camp24 渲 12 遍约 20 分钟；--expr 只重做表情帧
+python3 camp27_export.py ask          # 转 8 位 PNG → public/ch2camp/ask/（并叠回去和 .npz 比）
+python3 camp27_glyphs.py ask          # 问题的字形贴图 → ask/q/
+python3 camp27_answer.py ask          # 回答的字形、出处珠 → ask/a/（字的位置是 camp24.py 排回答时记下的）
+python3 camp27_wall.py                # 崖沿下的崖壁 → wall/；窟窗位置 ch1_cliff.json 由 harness-rag-opening/scripts/dump_ch1_cliff.ts 导出（npx tsx）
+cd ../harness-rag-opening              # 第一章末帧的夜空、远处的地（透明底）→ 各自的 s000.png 拷成 public/ch2camp/ch1/sky.png、land.png
+PROPS='{"parts":["bg","sky"]}' COMP=Ch1Parts FRAMES=0 SCALE=1 FMT=png GL=angle node scripts/stills.mjs out/r27/ch1_sky
+PROPS='{"parts":["land"]}' COMP=Ch1Parts FRAMES=0 SCALE=1 FMT=png GL=angle node scripts/stills.mjs out/r27/ch1_land
+```
 
 ## 未入库
 

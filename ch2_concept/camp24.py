@@ -7,14 +7,20 @@
 环境（天空、沙海、烽燧、崖顶后沿、营地地面、崖沿缺口）在 camp25_env.py（第 25 轮续四，视平线 540 → 470），这里只画人物
 输出 out24/camp_<which>_raw.png（1920×1080，S 倍超采样后缩回）；标注版、干净版由 camp24_notes.py 出
 CAMP_DUMP_ENV=1：另存人物之前的环境层和平面编号（out24/camp_<which>_env.npy / _pid.npy，量指标用）
+CAMP_PAD=左,上,右,下（终像素，偶数）：画布四周留边（第 27 轮：Ch2Camp 镜头退远、压低时，近处几层会露出画框外的部分）：
+  地面、沙海、崖沿缺口往外延伸，用户补上背影的下半截（坐在崖沿上），用户也挡火光、在身后的地上投影；画框里由 camp25_layers.py 换回定稿的层
+CAMP_MOTION=1（第 27 轮续三，配合拆层）：会动的东西各成一组（camp25_env），火星、问题（字、火屑、光线、光标）的参数记进 _info.json；
+  CAMP_FIRE_FRAMES=N 再渲 N - 1 帧火苗（fire_f01…，火舌的高矮、摆动随相位变，第 0 帧就是定稿）；CAMP_SCARF_FRAMES=N 再渲 N - 1 帧围巾尾巴飘（user_f01…）
+  CAMP_FIRE_GAIN / CAMP_LAMP_GAIN（默认 1）：火光、马灯的光乘这个数（0 = 关，拆出它们那一份，Ch2Camp 拿来闪）
+  CAMP_DUCK_EYE / CAMP_HORSE_EYET（第 27 轮第 4 步）：换表情渲（3.2 s 接住：小黄鸭 daimeng「呆萌」、马 eyeT 4.95「惊讶」，要先渲 out/horsestand15_4.95）
 CAMP_LAYERS=<目录> BG=0|1：拆层模式（第 25 轮续四 · 第 4 步），每组画在新的常数画布上存成 <目录>/<which>_<组>_bg<BG>.npy，不出整帧；
   由 camp25_layers.py 调用（黑底、白底各一遍，相减得 alpha），camp25_parallax.py 用这些层出视差测试
 依赖：方块马的透明 PNG（harness-rag-opening/out/ 不入库，沙盒重置后重渲）：
   cd harness-rag-opening
-  for E in 3.183 5.3; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
-  （3.183 = 正常眼，5.3 = 开心）
+  for E in 3.183 5.3 4.95; do PROPS='{"T":3.183,"eyeT":'$E'}' BUNDLE=out/bundle_dev BUNDLE_OUT=out/bundle_dev COMP=MascotPose FRAMES=0 SCALE=1.5 FMT=png node scripts/stills.mjs out/horsestand15_$E; done
+  （3.183 = 正常眼，5.3 = 开心，4.95 = 惊讶）
 """
-import sys, math, time, json, os
+import sys, math, time, json, os, copy
 import numpy as np, cv2
 from PIL import Image, ImageDraw
 sys.path.insert(0, '/data/ch2_concept')
@@ -26,7 +32,16 @@ WHICH = sys.argv[1] if len(sys.argv) > 1 else 'ask'
 S = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 ASK = WHICH == 'ask'
 W, H = 1920, 1080
-WS, HS = W * S, H * S
+PAD = tuple(int(v) for v in os.environ.get('CAMP_PAD', '0,0,0,0').split(','))
+PL, PT, PR, PB = PAD                       # r27: canvas margin around the frame (final px); frame px (x, y) sits at canvas (x + PL, y + PT)
+PADDED = any(PAD)
+MOTION = os.environ.get('CAMP_MOTION') == '1'
+FIRE_GAIN = float(os.environ.get('CAMP_FIRE_GAIN', '1'))
+LAMP_GAIN = float(os.environ.get('CAMP_LAMP_GAIN', '1'))
+FIRE_FRAMES = int(os.environ.get('CAMP_FIRE_FRAMES', '0'))
+SCARF_FRAMES = int(os.environ.get('CAMP_SCARF_FRAMES', '0'))
+MOTION_INFO = {}                           # r27: what the moving parts look like at 0:03 (the keyframe), for Ch2Camp
+WS, HS = (W + PL + PR) * S, (H + PT + PB) * S
 rng = np.random.default_rng(24)
 t0 = time.time()
 
@@ -47,6 +62,11 @@ HORSE_S, HX, HY = 0.86, 120, 196           # standing horse (SCALE 1.5 render) s
 LOOK = 0.8                                 # the duck looks right, at the user
 _e1 = M.D['eyes']['normal']['eye_1']['rect']
 EYE = (DX0 + (_e1['x'] + _e1['w'] / 2 + M.D['eyeShift'][0] * LOOK) * DUCK_S, DY0 + (_e1['y'] + _e1['h'] / 2) * DUCK_S)
+DUCK_EYE = os.environ.get('CAMP_DUCK_EYE') or ('normal' if ASK else 'miyanxiao')     # r27 step 4: the expression renders
+HORSE_EYET = os.environ.get('CAMP_HORSE_EYET') or ('3.183' if ASK else '5.3')
+DUCK_BEAK = float(os.environ.get('CAMP_DUCK_BEAK', '0'))                         # r27 step 5: talking (the beak open 0..1)
+_ed = M.D['eyes']['daimeng']['eye_1']['rect']                                     # r27 step 4: the 呆萌 right eye (Ch2Camp pushes into it)
+EYE_DAIMENG = (DX0 + (_ed['x'] + M.D['eyeShift'][0] * LOOK) * DUCK_S, DY0 + _ed['y'] * DUCK_S, _ed['w'] * DUCK_S, _ed['h'] * DUCK_S)
 LANT = (HX + 400 * HORSE_S, HY + 380 * HORSE_S)   # lantern pivot: front-bottom corner of the saddle
 LK = 1.5 * HORSE_S                         # lantern = the opening's HorseLantern x LK
 LAMP = (LANT[0], LANT[1] + (30 + 14) * LK) # glass centre
@@ -58,14 +78,14 @@ ROLL = (436, 888, 620, 948)                 # bedroll on the ground, left of the
 WOOD = [(1290, 982, 1408, 972, 17), (1298, 962, 1402, 980, 15), (1308, 948, 1394, 950, 14), (1336, 992, 1372, 926, 12)]     # firewood right of the fire, partly behind the user's shoulder: sticks (x0, y0, x1, y1, thickness)
 
 img = np.zeros((HS, WS, 3), np.float32)    # linear radiance, S-res
-EM = np.zeros((H // 2, W // 2, 3), np.float32)   # emissive at final/2 -> bloom
+EM = np.zeros(((H + PT + PB) // 2, (W + PL + PR) // 2, 3), np.float32)   # emissive at final/2 -> bloom
 
 # ------------------------------------------------------------------ helpers
 def grid(x0, y0, x1, y1):
-    a, b = max(0, int(math.floor(x0 * S))), min(WS, int(math.ceil(x1 * S)))
-    c, d = max(0, int(math.floor(y0 * S))), min(HS, int(math.ceil(y1 * S)))
+    a, b = max(0, int(math.floor((x0 + PL) * S))), min(WS, int(math.ceil((x1 + PL) * S)))
+    c, d = max(0, int(math.floor((y0 + PT) * S))), min(HS, int(math.ceil((y1 + PT) * S)))
     yy, xx = np.mgrid[c:d, a:b].astype(np.float32)
-    return (slice(c, d), slice(a, b)), (xx + 0.5) / S, (yy + 0.5) / S
+    return (slice(c, d), slice(a, b)), (xx + 0.5) / S - PL, (yy + 0.5) / S - PT
 
 def comp(sl, col, a):
     a3 = a[..., None]
@@ -78,7 +98,7 @@ def add_em(sl, rgb):
     ex, ey = int(round(xs.start / S / 2)), int(round(ys.start / S / 2))
     tw, th = max(1, int(round(w / S / 2))), max(1, int(round(h / S / 2)))
     small = cv2.resize(rgb.astype(np.float32), (tw, th), interpolation=cv2.INTER_AREA)
-    ex1, ey1 = min(W // 2, ex + tw), min(H // 2, ey + th)
+    ex1, ey1 = min(EM.shape[1], ex + tw), min(EM.shape[0], ey + th)
     EM[ey:ey1, ex:ex1] += small[:ey1 - ey, :ex1 - ex]
 
 def mask_draw(box, fn, ss=2):
@@ -88,7 +108,7 @@ def mask_draw(box, fn, ss=2):
     w, h = xs.stop - xs.start, ys.stop - ys.start
     k = S * ss
     im = Image.new('L', (w * ss, h * ss), 0)
-    fn(ImageDraw.Draw(im), k, xs.start / S, ys.start / S)
+    fn(ImageDraw.Draw(im), k, xs.start / S - PL, ys.start / S - PT)
     if ss > 1: im = im.resize((w, h), Image.BOX)
     return sl, np.asarray(im, np.float32) / 255.0
 
@@ -105,9 +125,9 @@ def blob(x, y, sig, col, amp=1.0, target='em'):
     """additive gaussian at final-px (x, y), sigma in final px, into EM or img"""
     col = np.asarray(col, np.float32)
     if target == 'em':
-        cx, cy, s2 = x / 2, y / 2, max(0.35, sig / 2)
+        cx, cy, s2 = (x + PL) / 2, (y + PT) / 2, max(0.35, sig / 2)
         r = int(s2 * 4 + 3)
-        x0, x1 = max(0, int(cx - r)), min(W // 2, int(cx + r + 1)); y0, y1 = max(0, int(cy - r)), min(H // 2, int(cy + r + 1))
+        x0, x1 = max(0, int(cx - r)), min(EM.shape[1], int(cx + r + 1)); y0, y1 = max(0, int(cy - r)), min(EM.shape[0], int(cy + r + 1))
         if x0 >= x1 or y0 >= y1: return
         yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
         g = np.exp(-((xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2) / (2 * s2 * s2)) * amp
@@ -141,11 +161,11 @@ LAMPC = L((255, 210, 150))                 # lantern
 
 def fire_I(xx, yy, R=330.0, gain=2.6, p=1.5):
     d2 = (xx - LF[0]) ** 2 + (1.25 * (yy - LF[1])) ** 2
-    return gain * (1 + d2 / (R * R)) ** -p
+    return FIRE_GAIN * gain * (1 + d2 / (R * R)) ** -p
 
 def lamp_I(xx, yy, R=80.0, gain=1.0):
     d2 = (xx - LAMP[0]) ** 2 + (yy - LAMP[1]) ** 2
-    return gain / (1 + d2 / (R * R))
+    return LAMP_GAIN * gain / (1 + d2 / (R * R))
 
 # ------------------------------------------------------------------ 1–3. environment: camp25_env.py
 def shadow_ellipse(cx, cy, rx, ry, amt, ang=0.0):
@@ -160,12 +180,12 @@ def place_sprite(pil, x, y, scale):
     w, h = pil.size
     tw, th = max(1, round(w * scale * S)), max(1, round(h * scale * S))
     im = np.asarray(pil.resize((tw, th), Image.LANCZOS), np.float32) / 255.0
-    ox, oy = int(round(x * S)), int(round(y * S))
+    ox, oy = int(round((x + PL) * S)), int(round((y + PT) * S))
     a0, b0 = max(0, ox), min(WS, ox + tw); c0, d0 = max(0, oy), min(HS, oy + th)
     sl = (slice(c0, d0), slice(a0, b0))
     yy, xx = np.mgrid[c0:d0, a0:b0].astype(np.float32)
     sub = im[c0 - oy:d0 - oy, a0 - ox:b0 - ox]
-    return sl, sub[..., :3] ** 2.2, sub[..., 3].copy(), (xx + 0.5) / S, (yy + 0.5) / S
+    return sl, sub[..., :3] ** 2.2, sub[..., 3].copy(), (xx + 0.5) / S - PL, (yy + 0.5) / S - PT
 
 def light_sprite(rgb, a, xx, yy, fire_gain=1.0, lamp_gain=1.0, shadow=None, fire_dir=None, cool_rim=0.3, warm_rim=1.0, amb=1.0):
     I = fire_I(xx, yy) * fire_gain
@@ -182,12 +202,12 @@ def light_sprite(rgb, a, xx, yy, fire_gain=1.0, lamp_gain=1.0, shadow=None, fire
 
 # ------------------------------------------------------------------ 4. horse + lantern
 def draw_horse(duck_alpha, duckbag):
-    h = M.horse('3.183' if ASK else '5.3', flip=False)
+    h = M.horse(HORSE_EYET, flip=False)
     sl, rgb, a, xx, yy = place_sprite(h, HX, HY, HORSE_S)
     ys, xs = sl
     # the duck's shadow thrown back onto the horse's chest (round 24: fire in front, low, to the right)
     da = duck_alpha[ys, xs]
-    cx, cy = (LF[0] - xs.start / S) * S, (LF[1] - ys.start / S) * S
+    cx, cy = (LF[0] + PL - xs.start / S) * S, (LF[1] + PT - ys.start / S) * S
     k = 1.25
     Mx = np.float32([[k, 0, cx * (1 - k) - 20 * S], [0, k, cy * (1 - k) - 12 * S]])
     sh = cv2.GaussianBlur(cv2.warpAffine(da, Mx, (da.shape[1], da.shape[0]), flags=cv2.INTER_LINEAR), (0, 0), 8 * S) * 0.8
@@ -220,14 +240,14 @@ def draw_lantern():
     r = np.sqrt(((xx - x) / (10 * k)) ** 2 + ((yy - (y + (gy + 14) * k)) / (12.5 * k)) ** 2)
     cov = np.clip((1 - r) * 10 * k * S, 0, 1)
     u = np.clip(np.sqrt(((xx - (x - 2 * k)) / (13 * k)) ** 2 + ((yy - (y + (gy + 11) * k)) / (13 * k)) ** 2), 0, 1)[..., None]
-    c0, c1, c2 = L('#FFF4C8') * 2.4, L('#FFC766') * 1.8, L('#D9782E') * 1.2
+    c0, c1, c2 = L('#FFF4C8') * 2.4 * LAMP_GAIN, L('#FFC766') * 1.8 * LAMP_GAIN, L('#D9782E') * 1.2 * LAMP_GAIN
     comp(sl, np.where(u < 0.45, c0 * (1 - u / 0.45) + c1 * (u / 0.45), c1 * (1 - (u - 0.45) / 0.55) + c2 * ((u - 0.45) / 0.55)), cov)
     def flame(d, kk, ox, oy):
         side = [(3.3 * math.sin(math.pi * s) * (1 - 0.3 * s), gy + 3 + 14.5 * s) for s in np.linspace(0, 1, 25)]
         pts = [P(px, py) for px, py in side] + [P(-px, py) for px, py in reversed(side)]
         d.polygon(tp(pts, kk, ox, oy), fill=255)
     sl, m = mask_draw(box, flame)
-    comp(sl, L('#FFF8E2') * 3.2, m * 0.95)
+    comp(sl, L('#FFF8E2') * 3.2 * LAMP_GAIN, m * 0.95)
     def bars(d, kk, ox, oy):
         for bx, b0, b1 in ((-9.5, 5, 23), (9.5, 5, 23), (-4.5, 2, 26), (4.5, 2, 26)):
             d.line(tp([P(bx, gy + b0), P(bx, gy + b1)], kk, ox, oy), fill=255, width=max(1, int(1.2 * k * kk)))
@@ -240,11 +260,11 @@ def draw_lantern():
     sl, m = mask_draw(box, cap)
     comp(sl, L('#3B3448'), m)
     sl, m = mask_draw(box, lambda d, kk, ox, oy: d.rectangle(tp([P(-11, gy + 24), P(11, gy + 25.7)], kk, ox, oy), fill=255))
-    comp(sl, L('#FFC58A') * 1.4, m * 0.7)
+    comp(sl, L('#FFC58A') * 1.4 * LAMP_GAIN, m * 0.7)
     cx, cy = LAMP
-    blob(cx, cy, 6 * k, L((255, 214, 150)), 1.0)
-    blob(cx, cy, 22 * k, L((255, 166, 80)), 0.26)
-    blob(cx, cy, 70 * k, L((255, 140, 60)), 0.05)
+    blob(cx, cy, 6 * k, L((255, 214, 150)), 1.0 * LAMP_GAIN)
+    blob(cx, cy, 22 * k, L((255, 166, 80)), 0.26 * LAMP_GAIN)
+    blob(cx, cy, 70 * k, L((255, 140, 60)), 0.05 * LAMP_GAIN)
 
 # ------------------------------------------------------------------ 5. saddle bag + duck
 def draw_bag():
@@ -295,7 +315,7 @@ def draw_bag():
     img[sl] += (rw * fire_I(xx, yy))[..., None] * WARM * L((214, 150, 100)) * 1.4
 
 def duck_sprite():
-    return M.duck('normal' if ASK else 'miyanxiao', lx=LOOK, ly=0.0, dangle=1.0)
+    return M.duck(DUCK_EYE, lx=LOOK, ly=0.0, dangle=1.0, beak=DUCK_BEAK)
 
 def draw_duck(d):
     sl, rgb, a, xx, yy = place_sprite(d, DX0, DY0, DUCK_S)
@@ -447,7 +467,12 @@ for i in range(9):
     a = 2 * math.pi * i / 9 + 0.35
     STONES.append((FIRE[0] + 128 * math.cos(a), FIRE[1] + 2 + 26 * math.sin(a), 46 + 9 * math.sin(i * 2.3), 30 + 5 * math.cos(i * 1.7), 8 * math.sin(i * 3.1), math.sin(a)))
 
-def draw_fire():
+FIRE_PH = np.random.default_rng(91).uniform(0, 2 * math.pi, (6, 4))   # r27: each tongue's flicker phases
+FIRE_ENERGY = [0.0]                         # r27: the flames' light (luminance x coverage) of the last draw_fire
+
+def draw_fire(phase=0.0, rng_=None):
+    """phase in [0, 1): the flames' heights, sway and wiggle loop over a cycle (r27, Ch2Camp); phase 0 is the keyframe's fire"""
+    R_ = rng if rng_ is None else rng_
     fx, fy = FIRE
     box = (fx - 200, fy - 260, fx + 200, fy + 50)
     _, xx, yy = grid(*box)
@@ -468,7 +493,7 @@ def draw_fire():
     img[sl] += g[..., None] * L((255, 120, 46)) * 0.7
     # embers bed
     for i in range(80):
-        blob(fx + rng.normal(0, 40), fy - 4 + rng.normal(0, 6), rng.uniform(1.2, 2.8), L((255, 110 + rng.uniform(0, 80), 36)), rng.uniform(0.3, 1.5), target='img')
+        blob(fx + R_.normal(0, 40), fy - 4 + R_.normal(0, 6), R_.uniform(1.2, 2.8), L((255, 110 + R_.uniform(0, 80), 36)), R_.uniform(0.3, 1.5), target='img')
     def log(lx_, ly_, ll, lt, la, glow_ends=True):
         sl, mo = mask_draw(box, poly(rot_rect(lx_, ly_, ll + 7, lt + 7, la, 13)))
         _, m = mask_draw(box, poly(rot_rect(lx_, ly_, ll, lt, la, 10)))
@@ -488,6 +513,11 @@ def draw_fire():
     FH = 0.86                                   # flame height (a cosy fire, about 2/3 of the duck)
     tg = [(fx, fy - 18, 104, 190 * FH, 0.08, 0.3), (fx - 40, fy - 14, 74, 128 * FH, -0.30, 1.7), (fx + 42, fy - 16, 78, 140 * FH, 0.28, 2.6),
           (fx - 76, fy - 6, 46, 70 * FH, -0.42, 0.9), (fx + 80, fy - 8, 46, 76 * FH, 0.40, 3.9), (fx + 10, fy - 22, 54, 226 * FH, -0.14, 5.1)]
+    if phase:                                       # r27: each tongue rises and falls, leans and wiggles; integer cycles, so the loop closes
+        a = 2 * math.pi * phase
+        dv = lambda k, n, j: math.sin(a * n + FIRE_PH[k, j]) - math.sin(FIRE_PH[k, j])
+        tg = [(cx, by, w * (1 + 0.05 * dv(k, 3, 3)), hh * (1 + 0.16 * dv(k, 2, 0) + 0.07 * dv(k, 5, 1)), sw + 0.10 * dv(k, 3, 2), ph + a * (2 + k % 2))
+              for k, (cx, by, w, hh, sw, ph) in enumerate(tg)]
     layers = [(1.00, (255, 84, 30), 1.4, 0.93), (0.78, (255, 128, 40), 1.9, 0.95), (0.56, (255, 176, 70), 2.3, 0.97), (0.30, (255, 220, 140), 2.7, 1.0)]
     for shrink, col, gain, op in layers:
         def fn(d, k, ox, oy, shrink=shrink):
@@ -497,6 +527,7 @@ def draw_fire():
         m = cv2.GaussianBlur(m, (0, 0), (0.5 + 1.6 * (1 - shrink)) * S)
         comp(sl, L(col) * gain, m * op)
         add_em(sl, (m * op)[..., None] * L(col) * gain * 0.5)
+        FIRE_ENERGY[0] += float((m * op).sum()) * gain * (L(col) @ np.float32([0.2126, 0.7152, 0.0722]))
     for (cx, cy, w, hh, sw, ph) in []:
         sl, m = mask_draw(box, lambda d, k, ox, oy: d.polygon(tp(tongue(cx, cy, w, hh, sw, ph), k, ox, oy), fill=255))
         m = cv2.GaussianBlur(m, (0, 0), 1.0 * S)
@@ -517,6 +548,7 @@ def sparks(n=36):
         amp = (1 - h) ** 1.2 * rng.uniform(0.5, 1.6)
         col = L((255, 160 + 60 * rng.uniform(), 60))
         ln, ang = rng.uniform(4, 12), -math.pi / 2 + rng.normal(0, 0.35)
+        MOTION_INFO.setdefault('sparks', []).append(dict(x=float(x), y=float(y), h=float(h), amp=float(amp), col=[float(c) for c in col], ln=float(ln), ang=float(ang)))
         for k in range(7):
             u = k / 6
             blob(x - math.cos(ang) * ln * u, y - math.sin(ang) * ln * u, 0.85, col, amp * (1 - 0.8 * u) * 1.4, target='img')
@@ -548,22 +580,49 @@ def squircle(x0, y0, x1, y1, n=4.2, m=120, top_pinch=0.0):
         pts.append((cx + x, cy + y))
     return pts
 
-def draw_user():
-    """drawn into an empty layer, then defocused (the user is nearer than the focus plane at the duck) and laid over the scene"""
+SEAT_Y = HOR + 1228.0 * 1.6 / 1.8           # r27: the user sits on the rim, 1.8 m from the camera: the seat is at y 1562 (below the frame)
+USER_BOX = (1250, 560, W + 60, H + 60) if not PADDED else (1250, 560, 2070, SEAT_Y + 40)
+
+def user_polys():
+    """the user's outline (frame px). In the frame it is exactly round 24's; with a canvas pad the back goes on down to the seat
+    (the left edge keeps its slope, the right shoulder rounds over and comes down), so the 2.5D camera can see the whole figure"""
     U = USER
     hx0, hy0, hx1, hy1, tx0, ty0 = U['hx0'], U['hy0'], U['hx1'], U['hy1'], U['tx0'], U['ty0']
-    box = (1250, 560, W + 60, H + 60)
-    sl, xx, yy = grid(*box)
-    bg = img[sl].copy()
-    img[sl] = 0.0
     head = squircle(hx0, hy0, hx1, hy1, n=4.0, top_pinch=0.06)
     side = squircle(hx0 - 16, hy0 + 10, hx1 - 40, hy1 - 6, n=4.0, top_pinch=0.06)     # the left cheek of the box head, turned a little to the fire
     # shoulders slope away from the neck; the left one is rounded and catches the fire, the right one runs out of frame
     sh_l = [(tx0 + 70 - 70 * math.sin(math.pi / 2 * u), ty0 + 90 * (1 - math.cos(math.pi / 2 * u))) for u in np.linspace(0, 1, 12)]
-    torso = [(hx0 + 40, hy1 - 12), (tx0 + 70, ty0)] + sh_l + [(tx0 - 14, H + 80), (W + 80, H + 80), (W + 80, hy1 + 70)] + \
-            [(hx1 + 20 + 150 * u, hy1 + 4 + 60 * u ** 1.4) for u in np.linspace(1, 0, 10)] + [(hx1 - 30, hy1 - 12)]
-    tside = [(tx0 + 60, ty0 + 2)] + [(tx0 + 60 - 80 * math.sin(math.pi / 2 * u), ty0 + 100 * (1 - math.cos(math.pi / 2 * u))) for u in np.linspace(0, 1, 12)] + \
-            [(tx0 - 34, H + 80), (tx0 + 40, H + 80), (tx0 + 40, ty0 + 60)]
+    sh_r = [(hx1 + 20 + 150 * u, hy1 + 4 + 60 * u ** 1.4) for u in np.linspace(1, 0, 10)]
+    tside_top = [(tx0 + 60, ty0 + 2)] + [(tx0 + 60 - 80 * math.sin(math.pi / 2 * u), ty0 + 100 * (1 - math.cos(math.pi / 2 * u))) for u in np.linspace(0, 1, 12)]
+    if not PADDED:
+        torso = [(hx0 + 40, hy1 - 12), (tx0 + 70, ty0)] + sh_l + [(tx0 - 14, H + 80), (W + 80, H + 80), (W + 80, hy1 + 70)] + sh_r + [(hx1 - 30, hy1 - 12)]
+        tside = tside_top + [(tx0 - 34, H + 80), (tx0 + 40, H + 80), (tx0 + 40, ty0 + 60)]
+    else:
+        yb = SEAT_Y
+        lx = lambda y: tx0 + (-14) * (y - (ty0 + 90)) / (H + 80 - (ty0 + 90))           # the left edge, same slope as in the frame
+        lsx = lambda y: tx0 - 20 + (-14) * (y - (ty0 + 100)) / (H + 80 - (ty0 + 100))   # the lit side face's edge
+        rsh = [(sh_r[0][0] + 52 * math.sin(math.pi / 2 * u), sh_r[0][1] + 80 * (1 - math.cos(math.pi / 2 * u))) for u in np.linspace(1, 0, 9)]
+        torso = [(hx0 + 40, hy1 - 12), (tx0 + 70, ty0)] + sh_l + [(lx(yb - 20), yb - 20), (lx(yb - 20) + 16, yb), (2008, yb), (2026, yb - 18)] + \
+                rsh + sh_r + [(hx1 - 30, hy1 - 12)]
+        tside = tside_top + [(lsx(yb), yb), (tx0 + 40, yb), (tx0 + 40, ty0 + 60)]
+    return head, side, torso, tside
+
+def user_alpha():
+    """the user's silhouette (head + body) as a whole-canvas alpha: a fire occluder for the ground behind them (padded renders only)"""
+    head, side, torso, _ = user_polys()
+    sl, m = mask_draw(USER_BOX, lambda d, k, ox, oy: [d.polygon(tp(p_, k, ox, oy), fill=255) for p_ in (head, side, torso)])
+    return full_alpha(sl, m)
+
+def draw_user(phase=0.0):
+    """drawn into an empty layer, then defocused (the user is nearer than the focus plane at the duck) and laid over the scene;
+    phase (r27): the scarf's tail flutters in the wind, a wave running to its frayed end (phase 0 = the keyframe)"""
+    U = USER
+    hx0, hy0, hx1, hy1, tx0, ty0 = U['hx0'], U['hy0'], U['hx1'], U['hy1'], U['tx0'], U['ty0']
+    box = USER_BOX
+    sl, xx, yy = grid(*box)
+    bg = img[sl].copy()
+    img[sl] = 0.0
+    head, side, torso, tside = user_polys()
     _, mh = mask_draw(box, poly(head))
     _, mhs = mask_draw(box, poly(side))
     _, mt = mask_draw(box, poly(torso))
@@ -576,6 +635,11 @@ def draw_user():
     cxs = hx0 - 14 - 150 * us
     cys = hy1 + 4 - 22 * us ** 1.3 + 9 * np.sin(us * 2.8 * math.pi) * us
     hw = 13 * (1 - 0.35 * us) + 2.5 * np.sin(us * 3 * math.pi)
+    if phase:
+        a = 2 * math.pi * phase
+        cys = cys + 7.0 * us ** 1.2 * (np.sin(a - 5.0 * us) - np.sin(-5.0 * us)) + 2.5 * us * (np.sin(2 * a + 1.0) - math.sin(1.0))
+        cxs = cxs + 5.0 * us ** 1.5 * (np.sin(a + 0.7) - math.sin(0.7))
+        hw = hw * (1 + 0.12 * us * (np.sin(a * 2 - 4.0 * us) - np.sin(-4.0 * us)))
     gx_, gy_ = np.gradient(cxs), np.gradient(cys); nn_ = np.hypot(gx_, gy_); nx_, ny_ = -gy_ / nn_, gx_ / nn_
     tail = [(cxs[i] + nx_[i] * hw[i], cys[i] + ny_[i] * hw[i]) for i in range(len(us))] + \
            [(cxs[-1] - 15, cys[-1] - 11), (cxs[-1] - 5, cys[-1] - 1), (cxs[-1] - 17, cys[-1] + 9)] + \
@@ -633,7 +697,7 @@ def patch_slice(ox, oy, w, h):
 def put_glyph(ch, x, y, size, heat=0.0, angle=0.0, gold=0.0, alpha=1.0, shadow=0.42):
     """like the opening's StreamingTitle glyph: ivory / gold serif, warm halo, hot white when just emitted, soft dark drop shadow"""
     a, g1, g2, sh, w = glyph_patch(ch, size, angle)
-    sl, ps = patch_slice(int(round(x * S - w / 2)), int(round(y * S - w / 2)), w, w)
+    sl, ps = patch_slice(int(round((x + PL) * S - w / 2)), int(round((y + PT) * S - w / 2)), w, w)
     a, g1, g2, sh = a[ps], g1[ps], g2[ps], sh[ps]
     img[sl] *= (1 - np.clip(sh * shadow * alpha, 0, 1))[..., None]
     halo = L((255, 196, 110)) * 0.6 * (0.34 + 0.65 * heat + 0.25 * gold) * 1.5
@@ -670,7 +734,9 @@ def draw_question():
         t = float(np.interp(u * Ltot, seg, ts)); x, y = cubic(t)
         j = int(t * 2000); nn = math.hypot(gx[j], gy[j]); nx, ny = -gy[j] / nn, gx[j] / nn
         n = rng.normal(0, 6 + 9 * (1 - u))
-        blob(x + nx * n, y + ny * n, rng.uniform(0.6, 1.2), L((255, 190, 110)), rng.uniform(0.08, 0.45) * (0.4 + 0.6 * (1 - u)), target='img')
+        sg_, am_ = rng.uniform(0.6, 1.2), rng.uniform(0.08, 0.45) * (0.4 + 0.6 * (1 - u))
+        blob(x + nx * n, y + ny * n, sg_, L((255, 190, 110)), am_, target='img')
+        MOTION_INFO.setdefault('dust', []).append([round(float(u), 5), round(float(n), 3), round(float(sg_), 3), round(float(am_), 4)])
     nG = len(pos)
     out = []
     for i, (ch, s, sz) in enumerate(pos):
@@ -683,6 +749,8 @@ def draw_question():
         if ch == '，':                                   # the comma's ink sits bottom-left in its em box: slide it into the gap
             nn = math.hypot(gx[j], gy[j]); gx_, gy_ = x - gx[j] / nn * 0.3 * sz, y - gy[j] / nn * 0.3 * sz
         put_glyph(ch, gx_, gy_, sz, heat=heat, angle=tilt, gold=0.2 * (1 - i / nG))
+        MOTION_INFO.setdefault('glyphs', []).append(dict(ch=ch, x=float(gx_), y=float(gy_), s=float(s), t=float(t), size=float(sz), heat=float(heat), tilt=float(tilt),
+                                                         gold=float(0.2 * (1 - i / nG))))
         for q in range(9):
             tt = max(0.0, t - 0.0042 * (q + 1))
             ex, ey = cubic(tt)
@@ -695,6 +763,7 @@ def draw_question():
         blob(x, y, 0.9, L((255, 214, 150)), 0.10 * (1 - t) ** 0.7 + 0.02, target='img')
         blob(x, y, 3.0, L((255, 190, 110)), 0.012 * (1 - t) + 0.003)
     bx, by = cubic(0.0)
+    MOTION_INFO['arc_len'] = float(Ltot)
     blob(bx, by, 2.2, L((255, 255, 255)), 1.6, target='img')
     blob(bx, by, 4.5, L('#FFE2A8'), 0.55, target='img')
     blob(bx, by, 9.0, L('#FFE2A8'), 0.5)
@@ -735,9 +804,11 @@ def draw_bubble():
         y = cy + (li - 0.5) * lh
         for t_, kind in parts:
             if kind == 'bead':
-                beads.append((x + size * 0.36, y + size * 0.04)); x += size * 0.72; continue
+                beads.append((x + size * 0.36, y + size * 0.04)); MOTION_INFO.setdefault('answer', {}).setdefault('items', []).append(dict(kind='bead', x=float(x + size * 0.36), y=float(y + size * 0.04), line=li))
+                x += size * 0.72; continue
             if kind == 'cursor':
                 cursor = (x + size * 0.24, y + size * 0.08)
+                MOTION_INFO.setdefault('answer', {}).setdefault('items', []).append(dict(kind='cursor', x=float(cursor[0]), y=float(cursor[1]), line=li))
                 blob(*cursor, size * 0.07, L((255, 255, 255)), 3.0, target='img')
                 blob(*cursor, size * 0.16, L((255, 226, 168)), 0.9, target='img')
                 blob(*cursor, size * 0.5, L((255, 190, 110)), 0.35)
@@ -745,6 +816,7 @@ def draw_bubble():
             for ch in t_:
                 cw = dt.textlength(ch, font=f) / S
                 put_glyph(ch, x + cw / 2, y, size, gold=1.0 if kind == 'gold' else 0.0, shadow=0.3)
+                MOTION_INFO.setdefault('answer', {}).setdefault('items', []).append(dict(kind='glyph', ch=ch, x=float(x + cw / 2), y=float(y), size=float(size), gold=1.0 if kind == 'gold' else 0.0, line=li))
                 x += cw
     fnum = font(SANS_M, 17 * S)
     for i, (bx, by) in enumerate(beads):
@@ -760,7 +832,7 @@ def draw_bubble():
         im = Image.new('L', (n, n), 0)
         ImageDraw.Draw(im).text((n / 2, n / 2 + 0.3 * S), str(i + 1), font=fnum, fill=255, anchor='mm')
         a = np.asarray(im, np.float32) / 255.0
-        s3, ps = patch_slice(int(round(bx * S - n / 2)), int(round(by * S - n / 2)), n, n)
+        s3, ps = patch_slice(int(round((bx + PL) * S - n / 2)), int(round((by + PT) * S - n / 2)), n, n)
         comp(s3, L((96, 46, 10)), a[ps] * 0.9)
     return beads, cursor
 
@@ -769,29 +841,31 @@ def draw_bubble():
 duck = duck_sprite()
 _sl, _rgb, _a, _x, _y = place_sprite(duck, DX0, DY0, DUCK_S)
 duck_alpha = np.zeros((HS, WS), np.float32); duck_alpha[_sl] = _a
-_sl, _rgb, _ah, _x, _y = place_sprite(M.horse('3.183' if ASK else '5.3', flip=False), HX, HY, HORSE_S)
+_sl, _rgb, _ah, _x, _y = place_sprite(M.horse(HORSE_EYET, flip=False), HX, HY, HORSE_S)
 horse_alpha = np.zeros((HS, WS), np.float32); horse_alpha[_sl] = _ah
 _slb, _mb = mask_draw((BAG[0] - 16, BAG[1] - 16, BAG[2] + 30, BAG[3] + 16), rrect(BAG[0] - 5, BAG[1] - 3, BAG[2] + 19, BAG[3] + 5, 30))
 duckbag = duck_alpha.copy(); duckbag[_slb] = np.maximum(duckbag[_slb], _mb)
 del _rgb, _x, _y, _ah, _mb
 if os.environ.get('CAMP_LAYERS'):
-    camp25_env.LAYER_BG, camp25_env.LAYER_DIR, camp25_env.LAYER_TAG = float(os.environ.get('BG', '0')), os.environ['CAMP_LAYERS'], WHICH
+    camp25_env.LAYER_BG, camp25_env.LAYER_DIR, camp25_env.LAYER_TAG = float(os.environ.get('BG', '0')), os.environ['CAMP_LAYERS'], os.environ.get('CAMP_TAG', WHICH)
 roll_alpha = full_alpha(*roll_mask())
 wood_alpha = full_alpha(*mask_draw(WOOD_BOX, wood_draw(0.0)))
+OCC = [(horse_alpha, HY + 709 * HORSE_S), (duckbag, BAG[3] - 8), (roll_alpha, ROLL[3] - 2), (wood_alpha, 990)]
+if PADDED: OCC.append((user_alpha(), SEAT_Y))          # r27: the user's own long shadow falls behind them, onto the ground outside the frame
 ENV = camp25_env.build(img, EM, S, rng, WHICH, hor=HOR, lf=LF, lamp=LAMP, stars=(STAR2, STAR7), star_k=0.42 if ASK else 0.62,
-                       occluders=[(horse_alpha, HY + 709 * HORSE_S), (duckbag, BAG[3] - 8), (roll_alpha, ROLL[3] - 2), (wood_alpha, 990)],
-                       stones=[q[:4] for q in STONES])
+                       occluders=OCC, stones=[q[:4] for q in STONES], pad=PAD)
+del OCC
 del roll_alpha, wood_alpha
 del horse_alpha
 if os.environ.get('CAMP_DUMP_ENV') and camp25_env.LAYER_BG is None:
-    np.save('/data/ch2_concept/out24/camp_%s_env.npy' % WHICH, cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA))
+    np.save('/data/ch2_concept/out24/camp_%s_env.npy' % WHICH, cv2.resize(img, (W + PL + PR, H + PT + PB), interpolation=cv2.INTER_AREA)[PT:PT + H, PL:PL + W])
     for k in ('pid', 'sh', 'dist'):
         np.save('/data/ch2_concept/out24/camp_%s_%s.npy' % (WHICH, k), ENV[k][S // 2::S, S // 2::S])
 group = camp25_env.group
 with group('smoke'):
     smoke()
 if os.environ.get('CAMP_DUMP_ENV') and camp25_env.LAYER_BG is None:
-    np.save('/data/ch2_concept/out24/camp_%s_envsmoke.npy' % WHICH, cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA))
+    np.save('/data/ch2_concept/out24/camp_%s_envsmoke.npy' % WHICH, cv2.resize(img, (W + PL + PR, H + PT + PB), interpolation=cv2.INTER_AREA)[PT:PT + H, PL:PL + W])
 print('bg %.1fs' % (time.time() - t0), flush=True)
 with group('horse'):
     draw_horse(duck_alpha, duckbag)
@@ -804,14 +878,24 @@ with group('duck'):
 with group('bedroll'):
     draw_bedroll()
 print('chars %.1fs' % (time.time() - t0), flush=True)
+FIRE_RNG = copy.deepcopy(rng)              # r27: the extra flame frames reuse the keyframe's embers (the shared stream moves on once)
 with group('fire'):
+    FIRE_ENERGY[0] = 0.0
     draw_fire()
+MOTION_INFO['fire_energy'] = [FIRE_ENERGY[0]]
+if FIRE_FRAMES and camp25_env.LAYER_BG is not None:
+    for k_ in range(1, FIRE_FRAMES):
+        with group('fire_f%02d' % k_, box=(FIRE[0] - 200, FIRE[1] - 260, FIRE[0] + 200, FIRE[1] + 50)):
+            FIRE_ENERGY[0] = 0.0
+            draw_fire(phase=k_ / FIRE_FRAMES, rng_=copy.deepcopy(FIRE_RNG))
+        MOTION_INFO['fire_energy'].append(FIRE_ENERGY[0])
 with group('wood'):
     draw_woodpile()
 with group('sparks'):
     sparks()
 print('fire %.1fs' % (time.time() - t0), flush=True)
-info = {'which': WHICH, 'eye': EYE, 'lamp': LAMP, 'star2': STAR2, 'star7': STAR7, 'fire': FIRE, 'user': USER, 'duck_cx': DUCK_CX, 'duck_box': DUCK_BOX,
+MOTION_INFO.setdefault('answer', {})['bubble'] = list(BUB)
+info = {'which': WHICH, 'pad': PAD, 'seat_y': SEAT_Y, 'eye': EYE, 'eye_daimeng': EYE_DAIMENG, 'lamp': LAMP, 'star2': STAR2, 'star7': STAR7, 'fire': FIRE, 'user': USER, 'duck_cx': DUCK_CX, 'duck_box': DUCK_BOX,
         'duck_top': DY0, 'horse': (HX, HY, HX + 778 * HORSE_S, HY + 709 * HORSE_S), 'bag': BAG, 'arc': ARC, 'bubble': BUB,
         'env': {k: v for k, v in ENV.items() if k not in ('pid', 'sh', 'dist')}, 'waterskin': WSKIN, 'roll': ROLL, 'wood': WOOD_BOX}
 with group('text'):
@@ -820,20 +904,27 @@ with group('text'):
         b, c = draw_bubble(); info['beads'] = b; info['cursor'] = c
 with group('user'):
     draw_user()
+if SCARF_FRAMES and camp25_env.LAYER_BG is not None:
+    for k_ in range(1, SCARF_FRAMES):
+        with group('user_f%02d' % k_, box=USER_BOX):
+            draw_user(phase=k_ / SCARF_FRAMES)
+if MOTION or not ASK: info['motion'] = MOTION_INFO
 if camp25_env.LAYER_BG is not None:
-    json.dump(info, open(os.environ['CAMP_LAYERS'] + '%s_info.json' % WHICH, 'w', encoding='utf-8'), ensure_ascii=False,
+    json.dump(info, open(os.environ['CAMP_LAYERS'] + '%s_info.json' % camp25_env.LAYER_TAG, 'w', encoding='utf-8'), ensure_ascii=False,
               default=lambda o: o.tolist() if hasattr(o, 'tolist') else float(o))
     print('layers done %.1fs' % (time.time() - t0))
     sys.exit(0)
 print('text/user %.1fs' % (time.time() - t0), flush=True)
 
 # ------------------------------------------------------------------ bloom, tone, grain
+img = img[PT * S:(PT + H) * S, PL * S:(PL + W) * S]           # the frame (a padded canvas is for the layers only)
+EM = EM[PT // 2:PT // 2 + H // 2, PL // 2:PL // 2 + W // 2]
 small = cv2.resize(img, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
 src = EM + np.maximum(small - 0.85, 0) * 0.5
 bl = np.zeros_like(src)
 for sg, wt in ((2.0, 0.45), (6.0, 0.30), (18.0, 0.20), (50.0, 0.12)):
     bl += cv2.GaussianBlur(src, (0, 0), sg) * wt
-img += cv2.resize(bl + EM * 0.6, (WS, HS), interpolation=cv2.INTER_LINEAR)
+img += cv2.resize(bl + EM * 0.6, (W * S, H * S), interpolation=cv2.INTER_LINEAR)
 out = cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA) if S > 1 else img
 del img
 x = np.maximum(out, 0); x = x / (1 + 0.2 * x)

@@ -17,6 +17,7 @@ import {WIKI_PAGE} from './data';
 import {footAt, g2s, viewOf, w2s} from './ground';
 import {CamelFig, Camelthorn, DriverFig, gust, swayAt} from './Life';
 import {MARKS, markFlameAt} from './Land';
+import {useCh1Part} from './layers';
 
 const W = 1920;
 const H = 1080;
@@ -176,7 +177,7 @@ export const WINDOWS: Win[] = (() => {
   return out;
 })();
 /** small dark caves between the big ones (the honeycomb) */
-const MINOR = (() => {
+export const MINOR = (() => {
   const r = rng(909);
   const out: {x: number; y: number; w: number; h: number}[] = [];
   let guard = 0;
@@ -592,6 +593,7 @@ export const ASSIGN = (() => {
 export const Finale: React.FC<{t: number}> = ({t}) => {
   const titleCtx = React.useContext(FinaleTitle);
   const title = titleCtx === undefined ? CH1_TITLE : titleCtx;
+  const show = useCh1Part();
   if (t < B.outA - 0.2) return null;
   const c = cam(t);
   const rise = easeOutCubic(seg(t, B.caveA - 0.3, B.caveA + 1.1));
@@ -677,9 +679,11 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
             <stop offset={1} stopColor="#FFC46B" stopOpacity={0} />
           </radialGradient>
         </defs>
-        <AmbientMotes t={t} />
-        {cliffO > 0.002 ? (
+        {show('motes') ? <AmbientMotes t={t} /> : null}
+        {cliffO > 0.002 && (show('cliff') || show('tower') || show('camp')) ? (
           <g opacity={cliffO.toFixed(3)} transform={`translate(0 ${f1(cliffDY)})`}>
+            {show('cliff') ? (
+            <>
             <ellipse cx={960} cy={760} rx={1000} ry={170} fill="url(#c1WinGlow)" opacity={(0.22 * rise).toFixed(3)} />
             <path d={CLIFF_D} fill="url(#c1Cliff)" />
             <path d={CLIFF_D} fill="url(#c1CliffMoon)" />
@@ -705,15 +709,21 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
                 </g>
               );
             })}
-            <Tower lit={lit[0]} />
+            </>
+            ) : null}
+            {show('tower') ? <Tower lit={lit[0]} /> : null}
+            {show('cliff') ? (
+            <>
             <path d={TALUS[0]} fill="url(#c1Talus)" />
             <path d={TALUS[1]} fill="url(#c1Talus)" />
             {TALUS.map((d, i) => (
               <path key={`tr${i}`} d={d.replace(/^M \d+ \d+ L /, 'M ').replace(/ L \d+ \d+ Z$/, '').replace(/ Z$/, '')} stroke="#6A62C4" strokeWidth={1.2} fill="none" opacity={i ? 0.5 : 0.3} />
             ))}
             <path d={CLIFF_D.replace(/^M [^L]+L 150 905 /, 'M 150 905 ').replace(/ L 1800 \d+ Z$/, '')} fill="none" stroke="#7068CC" strokeWidth={1.6} opacity={0.65} />
-            <CliffCamp t={t} />
-            {pour > 0.004
+            </>
+            ) : null}
+            {show('camp') ? <CliffCamp t={t} /> : null}
+            {show('cliff') && pour > 0.004
               ? CASCADES.map((k, i) => {
                   const y0 = cliffTop(k.x);
                   const len = k.L * (0.6 + 0.4 * Math.sin(t * 3 + i));
@@ -727,7 +737,7 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
               : null}
           </g>
         ) : null}
-        {showRidge ? (
+        {showRidge && show('ridge') ? (
           <g transform={`translate(0 ${f1(ridgeDY)})`}>
             <path d={RIDGE_D} fill="url(#c1RidgeG)" />
             <path d={RIPPLES.join(' ')} stroke="#262056" strokeWidth={1.4} fill="none" opacity={0.6} />
@@ -741,10 +751,14 @@ export const Finale: React.FC<{t: number}> = ({t}) => {
             <Camelthorn x={1668} y={RIDGE_Y(1668) + 8} s={0.5} seed={43} sway={swayAt(t, 2.7)} />
           </g>
         ) : null}
-        <PageMotes t={t} />
-        {flyers}
-        <LastRelay t={t} />
-        {titleO > 0.004 && title ? (
+        {show('motes') ? (
+          <>
+            <PageMotes t={t} />
+            {flyers}
+            <LastRelay t={t} />
+          </>
+        ) : null}
+        {titleO > 0.004 && title && show('title') ? (
           <g opacity={titleO.toFixed(3)} transform={`translate(0 ${f1((1 - titleO) * 16)})`}>
             <text x={960} y={318} fontSize={58} fontWeight={700} fill={C.cream} textAnchor="middle" letterSpacing="0.06em" fontFamily={SERIF}>{title.main}</text>
             <text x={960} y={382} fontSize={18} fill={C.gold} textAnchor="middle" letterSpacing="0.42em" fontFamily={MONO}>{title.sub}</text>

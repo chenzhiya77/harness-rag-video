@@ -8,6 +8,9 @@ import {DURATION_FRAMES, FPS, H, W} from './lib/timeline';
 import {Ch2Previz, PREVIZ_T0, PREVIZ_T1} from './ch2previz/Ch2Previz';
 import {MascotPose} from './dev/MascotPose';
 import {Ch2Bookend} from './dev/Ch2Bookend';
+import {Ch1Parts} from './dev/Ch1Parts';
+import {Ch2Camp} from './ch2camp/Ch2Camp';
+import {DURATION_S as CAMP_DUR, FPS as CAMP_FPS} from './ch2camp/model';
 
 export const RemotionRoot: React.FC = () => (
   <>
@@ -19,8 +22,12 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="Chapter1" component={Chapter1} durationInFrames={Math.round(CH1.dur * FPS_CH)} fps={FPS_CH} width={W} height={H} />
     {/* 第二章 · 3D 粗模预演 26–40 s（白模：镜头路径 + 节奏） */}
     <Composition id="Ch2Previz" component={Ch2Previz} durationInFrames={Math.round((PREVIZ_T1 - PREVIZ_T0) * 30)} fps={30} width={W} height={H} defaultProps={{hud: true}} />
+    {/* 第二章 · 崖顶篝火 2.5D（0–6 s、62.2–68 s；帧号 = 章节时间 × 30，中间是 3D 段） */}
+    <Composition id="Ch2Camp" component={Ch2Camp} durationInFrames={CAMP_DUR * CAMP_FPS} fps={CAMP_FPS} width={W} height={H} defaultProps={{hud: true, grain: true, subs: true}} />
     {/* 开发用：单独渲染片头的马（透明 PNG），给第二章篝火概念帧取素材 */}
     <Composition id="MascotPose" component={MascotPose} durationInFrames={1} fps={30} width={W} height={H} defaultProps={{T: 3.183}} />
+    {/* 开发用：只渲第一章末帧的某几部分（透明底），Ch2Camp 0–1.6 s 的第一章夜空、远处的地 */}
+    <Composition id="Ch1Parts" component={Ch1Parts} durationInFrames={Math.round(CH1.dur * FPS_CH)} fps={FPS_CH} width={W} height={H} defaultProps={{parts: ['bg', 'sky'] as ('bg' | 'sky')[]}} />
     {/* 开发用：第二章首尾宽景（定格第一章第 1919 帧，渲第 0 帧即可；时长和第一章一样，Freeze 才不会被夹到第 0 帧；end=true 是 68 s 收尾版） */}
     <Composition id="Ch2Bookend" component={Ch2Bookend} durationInFrames={Math.round(CH1.dur * FPS_CH)} fps={FPS_CH} width={W} height={H} defaultProps={{end: false}} />
   </>

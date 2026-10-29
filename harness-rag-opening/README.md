@@ -11,6 +11,8 @@
 | `Ch2Previz` | 第二章「一问到底」6–58 s 的 3D 粗模预演（three.js，30fps；6–26 s 星云段是第 26 轮加的，帧号 = (t − 6) × 30；见 `../docs/ch2_design.md` §9） | — |
 | `MascotPose` | 开发合成（`src/dev/MascotPose.tsx`）：方块马站着歇脚（走路里四条腿最竖直的那帧）+ 指定眼神，渲成透明 PNG，给第二章篝火关键帧用（`../ch2_concept/camp24.py`） | — |
 | `Ch2Bookend` | 开发合成（`src/dev/Ch2Bookend.tsx`）：定格第一章第 1919 帧 = 第二章首帧 F0；`PROPS='{"end":true}'` 是 68 s 收尾版 F12（标题换成第二章，九层楼的门暖一下，#02、#07 变亮，篝火上空一粒暖光）。要 `GL=angle` | — |
+| `Ch2Camp` | 第二章 0–6 s、62.2–68 s 的 2.5D 篝火段（WebGL2 合成关键帧的层，30fps · 68 s，帧号 = 章节时间 × 30，6–62.2 s 是黑场；见第 10 节）。要 `GL=angle` | — |
+| `Ch1Parts` | 开发合成（`src/dev/Ch1Parts.tsx`）：只渲第一章末帧的某几部分，透明底（`PROPS='{"parts":["land"]}'`），出 `Ch2Camp` 用的 `public/ch2camp/ch1/` | — |
 
 ```bash
 npm i
@@ -24,6 +26,8 @@ npm run sfx:ch1                # 第一章临时音效 public/sfx_ch1.wav
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919   # 片头 / 第一章静帧：参数是秒（RAW=1），f<帧号> 按帧
 FRAMES=1020,1239 node scripts/stills.mjs out/stills                   # 第二章预演 Ch2Previz：按帧号出静帧（帧号 = (t − 6) × 30）
 GL=angle FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end   # 第二章首尾宽景（不给 PROPS = F0，end = F12）
+COMP=Ch2Camp RANGE=0-179 node scripts/render.mjs out/ch2_camp_0-6s.mp4                 # 第二章 2.5D 篝火段：0–6 s；RANGE=1866-2039 是 62.2–68 s（带 HUD、颗粒、字幕）
+GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧：帧号 = t × 30（90 = F0b，1944 = F11）
 ```
 
 ---
@@ -99,11 +103,13 @@ src/
   fx/Finishing.tsx       光晕、暗角、颗粒、遮幅、淡入
   stage/                 第一章「入库流程」舞台：卡片、图标、流程线、数据包
   ch2previz/             第二章预演（three.js 场景 + HUD：6–26 s 星云段 world1.ts、26–40 s world.ts、40–58 s world8.ts、HUD Ch2Previz.tsx；数据在 public/ch2previz/）
-  dev/                   开发合成：MascotPose（方块马站姿透明 PNG）、Ch2Bookend（第二章首尾宽景 F0 / F12）
-  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火
+  ch2camp/               第二章 2.5D 篝火段 Ch2Camp（第 10 节）：model.ts 镜头模型和时间轴，motion.ts 自己的动作，question.ts 问题逐字飞，answer.ts 回答气泡，gl.ts WebGL2 合成器；贴图在 public/ch2camp/
+  dev/                   开发合成：MascotPose（方块马站姿透明 PNG）、Ch2Bookend（第二章首尾宽景 F0 / F12）、Ch1Parts（第一章末帧的某几部分，透明底）
+  chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火；layers.ts 的 Ch1Only 只画某几部分（Ch2Camp 拆第一章末帧用，不传时第一章逐像素不变）
 assets/mascot-source/   冻结的角色源快照（分件/眼态/manifest/duckrig/keyframes/马 rig 与生成件；见其中 README）
 public/mascot/          运行层：导出后的 62 张切件 + duck.json / horse.json / motion.json
-scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）
+public/ch2camp/         Ch2Camp 的贴图：ask/ 营地的层（camp.json 记层序、深度、镜头模型），ask/q/、ask/a/ 问题和回答的字形，ch1/ 第一章的几部分，wall/ 崖壁（由 ../ch2_concept/camp27_*.py 出）
+scripts/                 render.mjs、stills.mjs（两种用法：给时间参数 → 片头 / 第一章，按 story 时间出静帧，COMP=OpeningDesert / Chapter1 切换合成，RAW=1 按秒、f<帧号> 按帧；给 FRAMES= 或不给时间 → 第二章预演按帧号）、export_mascot.py（导出角色静态切件与运动参数）、events.ts、sfx.py（THEME=desert）、events_ch1.ts + sfx_ch1.py（第一章音效）、desert_sky.py（生成银河星空底图 public/desert_sky.png）、dump_ch1_cliff.ts（导出第一章崖壁上窟窗的位置，给 ../ch2_concept/camp27_wall.py）
 ```
 
 ## 7. 渲染备注
@@ -207,3 +213,21 @@ npm run sfx:ch1                                                     # 改了节�
 ```
 
 单独关掉某层：`--props='{"skip":["hud","land","finale","finish","audio"]}'`（`land` = 整个大漠环境层）。
+
+## 10. 第二章 · 崖顶篝火的 2.5D 段（`Ch2Camp`）
+
+第二章（`../docs/ch2_design.md`）的开头和结尾在崖顶篝火边：0–6 s 从第一章末帧推上崖顶、提问、推进小黄鸭的右眼；62.2–68 s 从瞳孔里退出来、回答、退回宽景。6–58 s 是 3D 预演 `Ch2Previz`，58–62.2 s 的回程还没做。
+
+`Ch2Camp` 不是粗模：画面就是关键帧 F0b / F11 的层（`../ch2_concept/camp27_layers.py` 拆，`camp27_export.py` 转成 8 位 PNG，放在 `public/ch2camp/`），在 WebGL2 里按线性光叠，收尾（泛光、色调、暗角、颗粒）和 `camp24.py` 一样。
+
+| 时间 (s) | 画面 |
+|---|---|
+| 0–1.6 | 第一章末帧拆成几部分（`Ch1Only`），当广告牌摆进营地的世界；镜头贴近崖壁、沉到崖沿下，0.98 s 升过崖沿，1.6 s 停在过肩机位 |
+| 1.6–3.2 | 营地自己的动作（火苗、火光闪、火星、烟、烽燧、驼队、吹沙、星、围巾），问题从用户头上逐字飞向小黄鸭的右眼；3.0 s = F0b |
+| 3.2–6.0 | 换「呆萌」圆眼、马惊讶、马灯跳；一路加速推进右眼（矢量眼睛、失焦），5.93 s 起是预演开头的暗蓝 |
+| 62.2–65.2 | 退出瞳孔、在篝火前急刹；答案珠出来、压扁成气泡（模糊它后面的画面），流式出字，小黄鸭说话、说完眯眼笑；64.8 s = F11 |
+| 65.2–68 | 沿 0–1.6 s 的路倒着退回宽景，气泡缩成一粒暖光；66.6 s 起淡入收尾字，67.2 s 起就是 `Ch2Bookend`（`end=true`） |
+
+- 改节奏：镜头和时间点在 `src/ch2camp/model.ts`，动作在 `motion.ts`，问题 / 回答的字在 `question.ts` / `answer.ts`。每样会动的东西在 3.0 s / 64.8 s 都正好是关键帧的样子（`motion.ts` 的 `keyOf`），改的时候要保住这一点。
+- props：`hud`、`grain`、`subs`（默认都开）；核对用的 `still: 'static'`（3.0 s 不加动作，和 F0b 的层直接比）、`noHold`（0 s 起就用拆开的第一章，应该和 F0 一样）。
+- 要 `GL=angle`：第一章那几层和第一章同一个后端，第 0 帧才和 F0 逐像素一样。贴图怎么重出见仓库根目录的 README。

@@ -16,7 +16,7 @@ export const BOOKEND = {
   door: {x: 985, y: 905.6, w: 8, h: 14},
   ember: {x: CAMP.x, y: CAMP.y - 40},
 };
-const END_TITLE = {main: '问题沉下去，答案浮上来。', sub: 'CHAPTER 02 · 检索流程'};
+export const END_TITLE = {main: '问题沉下去，答案浮上来。', sub: 'CHAPTER 02 · 检索流程'};
 
 const AmberStar: React.FC<{x: number; y: number; k: number}> = ({x, y, k}) => (
   <g>
@@ -27,7 +27,8 @@ const AmberStar: React.FC<{x: number; y: number; k: number}> = ({x, y, k}) => (
   </g>
 );
 
-const EndGlow: React.FC = () => {
+/** the end's lights; stars / door / ember (0..1, default 1) let Ch2Camp bring them in (66 s on); at 1 this is exactly the bookend */
+export const EndGlow: React.FC<{stars?: number; door?: number; ember?: number}> = ({stars = 1, door: doorK = 1, ember: emberK = 1}) => {
   const {star2, star7, door, ember} = BOOKEND;
   return (
     <svg width={1920} height={1080} style={{position: 'absolute', left: 0, top: 0}}>
@@ -46,16 +47,20 @@ const EndGlow: React.FC = () => {
           <stop offset={1} stopColor="#FFB456" />
         </linearGradient>
       </defs>
-      <AmberStar x={star2.x} y={star2.y} k={1} />
-      <AmberStar x={star7.x} y={star7.y} k={0.78} />
+      <AmberStar x={star2.x} y={star2.y} k={1 * stars} />
+      <AmberStar x={star7.x} y={star7.y} k={0.78 * stars} />
       {/* 九层楼的门：第一章「玄奘」那一页落进的就是这扇门 */}
-      <ellipse cx={door.x} cy={door.y + 2} rx={34} ry={22} fill="url(#b2Halo)" opacity={0.9} />
-      <rect x={door.x - door.w / 2 + 1} y={door.y - door.h / 2 + 1} width={door.w - 2} height={door.h - 2} rx={1} fill="url(#b2Door)" />
-      <circle cx={door.x} cy={door.y} r={14} fill="url(#b2Glow)" opacity={0.55} />
+      <g opacity={doorK < 1 ? doorK : undefined}>
+        <ellipse cx={door.x} cy={door.y + 2} rx={34} ry={22} fill="url(#b2Halo)" opacity={0.9} />
+        <rect x={door.x - door.w / 2 + 1} y={door.y - door.h / 2 + 1} width={door.w - 2} height={door.h - 2} rx={1} fill="url(#b2Door)" />
+        <circle cx={door.x} cy={door.y} r={14} fill="url(#b2Glow)" opacity={0.55} />
+      </g>
       {/* 回答气泡缩成的一粒暖光 */}
-      <circle cx={ember.x} cy={ember.y} r={22} fill="url(#b2Halo)" opacity={0.7} />
-      <circle cx={ember.x} cy={ember.y} r={7} fill="url(#b2Glow)" />
-      <circle cx={ember.x} cy={ember.y} r={1.8} fill="#FFF6DE" />
+      <g opacity={emberK < 1 ? emberK : undefined}>
+        <circle cx={ember.x} cy={ember.y} r={22} fill="url(#b2Halo)" opacity={0.7} />
+        <circle cx={ember.x} cy={ember.y} r={7} fill="url(#b2Glow)" />
+        <circle cx={ember.x} cy={ember.y} r={1.8} fill="#FFF6DE" />
+      </g>
     </svg>
   );
 };

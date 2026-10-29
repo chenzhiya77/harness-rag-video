@@ -8,6 +8,8 @@ camp24.py 在拆层模式（CAMP_LAYERS）下黑底、白底各渲一遍，每�
   <which>_layers.json（层序、深度、类型），<which>_layers_sheet.jpg（逐层预览）
 并把全部层按原顺序叠回去、照 camp24 的收尾（泛光、色调、暗角、颗粒）出一张，和整帧渲染比对（<which>_recomposite.png）
 深度（米）取 camp25_env 的地面模型：焦距 1228 px，镜头离地 1.6 m，视平线 y 470；人物按脚底的屏幕 y 算
+第 27 轮：CAMP_PAD=左,上,右,下 时画布四周留边（给 Ch2Camp 的 2.5D 镜头），输出到 out24/layers_pad/，两遍挨个渲（省内存）；
+  画框里换回 out24/layers/ 里定稿的层（逐像素不变），只取画框外的部分；打印各层画框边上 8 px 里新旧差多少（接缝）
 """
 import sys, os, json, subprocess, time
 import numpy as np, cv2
@@ -18,9 +20,14 @@ sys.path.insert(0, HERE)
 from core import font, SANS_R
 
 WHICH = sys.argv[1] if len(sys.argv) > 1 else 'ask'
-OUT = os.path.join(HERE, 'out24', 'layers') + os.sep
+PAD = tuple(int(v) for v in os.environ.get('CAMP_PAD', '0,0,0,0').split(','))
+PL, PT, PR, PB = PAD
+FRAME_DIR = os.path.join(HERE, 'out24', 'layers') + os.sep
+OUT = os.path.join(HERE, 'out24', 'layers_pad' if any(PAD) else 'layers') + os.sep
 os.makedirs(OUT, exist_ok=True)
 W, H, HOR, F_PX, HC = 1920, 1080, 470, 1228.0, 1.6
+CW, CH = W + PL + PR, H + PT + PB
+EDGE_BAND = {'user': 8}                  # padded: these layers keep the new render in an 8 px band inside the frame edge
 K = F_PX * HC
 def foot(y): return round(K / (y - HOR), 3)        # depth (m) of something standing on the ground at screen y
 
@@ -56,31 +63,52 @@ def finish(lin, em, seed=3):
     disp = disp * (1 - 0.30 * np.clip(rr, 0, 1.6) ** 1.4)[..., None]
     return np.clip(disp + np.random.default_rng(seed).normal(0, 0.010, (H, W, 1)).astype(np.float32) * (0.5 + 0.5 * disp), 0, 1)
 
-def load_layers(which=WHICH):
-    man = json.load(open(OUT + '%s_layers.json' % which, encoding='utf-8'))
+def load_layers(which=WHICH, d=None):
+    d = d or OUT
+    man = json.load(open(d + '%s_layers.json' % which, encoding='utf-8'))
     out = []
     for L_ in man['layers']:
-        z = np.load(OUT + '%s_%s.npz' % (which, L_['name']))
+        z = np.load(d + '%s_%s.npz' % (which, L_['name']))
         out.append((L_, z['C'].astype(np.float32), z['A'].astype(np.float32), z['E'].astype(np.float32)))
     return man, out
 
 if __name__ == '__main__':
     t0 = time.time()
-    procs = [subprocess.Popen([sys.executable, os.path.join(HERE, 'camp24.py'), WHICH, '2'], cwd=HERE,
-                              env=dict(os.environ, CAMP_LAYERS=OUT, BG=str(bg), PYTHONUTF8='1'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-             for bg in (0, 1)]
+    def run(bg):
+        return subprocess.Popen([sys.executable, os.path.join(HERE, 'camp24.py'), WHICH, '2'], cwd=HERE,
+                                env=dict(os.environ, CAMP_LAYERS=OUT, BG=str(bg), PYTHONUTF8='1', CAMP_PAD='%d,%d,%d,%d' % PAD),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    procs = [run(0), run(1)] if not any(PAD) else []
+    for bg in ((0, 1) if any(PAD) else ()):                      # padded: one at a time (a padded canvas is ~3x the memory)
+        p = run(bg); o = p.communicate()[0].decode('utf-8', 'replace'); assert p.returncode == 0, o[-2000:]
     for p in procs:
         o = p.communicate()[0].decode('utf-8', 'replace')
         assert p.returncode == 0, o[-2000:]
     print('rendered %.0fs' % (time.time() - t0))
-    man = {'which': WHICH, 'W': W, 'H': H, 'horizon_y': HOR, 'focal_px': F_PX, 'camera_height_m': HC, 'layers': []}
-    comp, em = np.zeros((H, W, 3), np.float32), np.zeros((H // 2, W // 2, 3), np.float32)
+    man = {'which': WHICH, 'W': W, 'H': H, 'pad': list(PAD), 'canvas': [CW, CH], 'horizon_y': HOR, 'focal_px': F_PX, 'camera_height_m': HC, 'layers': []}
+    comp, em = np.zeros((CH, CW, 3), np.float32), np.zeros((CH // 2, CW // 2, 3), np.float32)
+    fy, fx, hy, hx = slice(PT, PT + H), slice(PL, PL + W), slice(PT // 2, PT // 2 + H // 2), slice(PL // 2, PL // 2 + W // 2)
     cards = []
     for name, kind, depth, label in LAYERS:
         b0 = np.load(OUT + '%s_%s_bg0.npy' % (WHICH, name)); b1 = np.load(OUT + '%s_%s_bg1.npy' % (WHICH, name))
         E = np.load(OUT + '%s_%s_em.npy' % (WHICH, name))
         A = np.clip(1 - (b1 - b0).mean(-1), 0, 1)
         C = b0
+        if any(PAD) and os.path.exists(FRAME_DIR + '%s_%s.npz' % (WHICH, name)):
+            # the frame stays the approved layer, pixel for pixel; how well does the new margin continue it (an 8 px band inside the edges)?
+            z = np.load(FRAME_DIR + '%s_%s.npz' % (WHICH, name))
+            Cf, Af, Ef = z['C'].astype(np.float32), z['A'].astype(np.float32), z['E'].astype(np.float32)
+            band = np.zeros((H, W), bool); band[:, :8] = band[:, -8:] = band[-8:, :] = True
+            enc = lambda x: np.clip(np.maximum(x, 0) / (1 + np.maximum(x, 0)), 0, 1) ** (1 / 2.2) * 255
+            dC = np.abs(enc(C[fy, fx]) - enc(Cf)).max(-1)[band]; dA = np.abs(A[fy, fx] - Af)[band] * 255
+            man.setdefault('seam_levels', {})[name] = {'colour_max': round(float(dC.max()), 1), 'colour_mean': round(float(dC.mean()), 3),
+                                                        'alpha_max': round(float(dA.max()), 1), 'alpha_mean': round(float(dA.mean()), 3)}
+            k = EDGE_BAND.get(name, 0)          # the outer k px stay the new render's (the user's old edge had a rim light where the canvas cut the body)
+            if k:
+                C[PT + k:PT + H - k, PL + k:PL + W - k], A[PT + k:PT + H - k, PL + k:PL + W - k] = Cf[k:-k, k:-k], Af[k:-k, k:-k]
+                E[hy, hx] = Ef
+            else:
+                C[fy, fx], A[fy, fx], E[hy, hx] = Cf, Af, Ef
         np.savez_compressed(OUT + '%s_%s.npz' % (WHICH, name), C=C.astype(np.float16), A=A.astype(np.float16), E=E.astype(np.float16))
         for f in ('bg0', 'bg1'):
             os.remove(OUT + '%s_%s_%s.npy' % (WHICH, name, f))
@@ -99,18 +127,19 @@ if __name__ == '__main__':
         cards.append((name, label, kind, depth, C, A, add))
     json.dump(man, open(OUT + '%s_layers.json' % WHICH, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     # recomposite = the full render?
-    rec = finish(comp, em)
+    rec = finish(comp[fy, fx], em[hy, hx])
     Image.fromarray((rec * 255 + 0.5).astype(np.uint8)).save(OUT + '%s_recomposite.png' % WHICH)
     ref = np.asarray(Image.open(os.path.join(HERE, 'out24', 'camp_%s_raw.png' % WHICH)).convert('RGB')).astype(np.int16)
     d = np.abs((rec * 255 + 0.5).astype(np.int16) - ref).max(-1)
     man['recomposite_vs_render'] = {'max_levels': int(d.max()), 'mean_levels': round(float(d.mean()), 3), 'pct_over_2': round(float((d > 2).mean()) * 100, 3)}
     json.dump(man, open(OUT + '%s_layers.json' % WHICH, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('recomposite vs render:', man['recomposite_vs_render'])
+    if 'seam_levels' in man: print('seams (8 px band inside the frame edge, display levels):', json.dumps(man['seam_levels'], ensure_ascii=False))
     # contact sheet: every layer over a checkerboard
-    tw, th = 480, 270
+    tw = 480; th = int(round(tw * CH / CW))
     sheet = Image.new('RGB', (tw * 4 + 50, (th + 40) * ((len(cards) + 3) // 4) + 10), (16, 16, 24))
     dr = ImageDraw.Draw(sheet); f = font(SANS_R, 17)
-    yy, xx = np.mgrid[0:H, 0:W]
+    yy, xx = np.mgrid[0:CH, 0:CW]
     chk = np.where(((xx // 24) + (yy // 24)) % 2 == 0, 0.16, 0.24).astype(np.float32)[..., None]
     for i, (name, label, kind, depth, C, A, add) in enumerate(cards):
         lin = C + (1 - A[..., None]) * (chk ** 2.2) if not add else C + 0.02
