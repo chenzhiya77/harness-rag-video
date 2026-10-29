@@ -1,17 +1,23 @@
 /**
- * 第二章 · 3D 粗模预演（6–58 s）：「？」胀成小行星 → 星系现身（F1）→ 扑进旋臂（F2）→ 刹车（F3）→ 命中（F4）→ 坠落（F5）
+ * 第二章 · 3D 粗模预演（6–62.2 s）：「？」胀成小行星 → 星系现身（F1）→ 扑进旋臂（F2）→ 刹车（F3）→ 命中（F4）→ 坠落（F5）
  * → 26.0 s 白闪入云 → 化鸟 → 收翅遮挡切镜 → 出云俯视匀加速 → 刹车回正 → 落叶慢推进 F7
- * → 转身 → 压弯回弹 → 顶点慢放 → 俯冲 → 入水（半水半天）→ 莲根殿堂 → 显影 → 读 → 牵丝。
+ * → 转身 → 压弯回弹 → 顶点慢放 → 俯冲 → 入水（半水半天）→ 莲根殿堂 → 显影 → 读 → 牵丝
+ * → 回程：上浮 → 破水（F9）→ 过荷塘 → 60.6 s 白里穿云 → 收星（F10）→ 62.2 s 出瞳孔（落进开头的暗蓝，接 Ch2Camp）。
  * 白模：只看镜头路径和节奏。数据：ch2_concept/previz_export.py -> public/ch2previz/（6–26 s 来自 m15，见 world1.ts；
- * 40–58 s 来自 m8，见 world8.ts）
+ * 40–58 s 来自 m8，见 world8.ts；57–62.2 s 来自 m28，见 world28.ts）
  */
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {AbsoluteFill, Img, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {FrameInfo, PrevizData, World, clamp, sstep} from './world';
 import type {SkyData} from './world1';
+import type {RetData} from './world28';
 
 export const PREVIZ_T0 = 6.0;
-export const PREVIZ_T1 = 58.0;
+export const PREVIZ_T1 = 62.2;
+/** the 3D picture before the return (40–58 s's HUD and chart) */
+const T_RET = 58.0;
+/** the previz's dark (the space colour of 6.0 s): the return ends in it, Ch2Camp takes over at 62.2 s */
+const DARK = '#07061A';
 /** 6–26 s is the nebula section (world1.ts, galaxy units); 26.0 s is the cut hidden in the white flash */
 const T_SKY = 26.0;
 const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
@@ -83,6 +89,16 @@ const PHASES = [
   {a: 52.5, b: 53.3, label: '显影', c: '#F2D59A'},
   {a: 53.3, b: 56.0, label: '读 · 马灯靠近', c: '#FFB86B'},
   {a: 56.0, b: 58.0, label: '牵丝 · 抬头', c: '#FFD27A'},
+  {a: 58.0, b: 58.6, label: '珠出孔 · 抬头放慢等它', c: '#FFC46B'},
+  {a: 58.6, b: 59.2, label: '上浮 · 抬到正上方', c: '#4FD8FF'},
+  {a: 59.2, b: 59.5, label: '破水（藏刀③）· 过荷塘', c: '#9FE8FF'},
+  {a: 59.5, b: 60.4, label: '升向云井口 · 越往上越快', c: '#9FB4E8'},
+  {a: 60.4, b: 60.55, label: '进井口', c: '#B9A2F0'},
+  {a: 60.55, b: 60.75, label: '白 · 穿云（藏刀②）', c: '#EEF3FF'},
+  {a: 60.75, b: 61.0, label: '冲出云海', c: '#B9B2F0'},
+  {a: 61.0, b: 61.7, label: '收星', c: '#FFD49A'},
+  {a: 61.7, b: 62.05, label: '推进圆窗 · 珠先出去', c: '#FF9E5A'},
+  {a: 62.05, b: 62.2, label: '进瞳孔（藏刀①）· 黑', c: '#8C88C8'},
 ];
 const BEATS = [
   ...BEATS_SKY,
@@ -111,7 +127,16 @@ const BEATS = [
   {a: 51.5, b: 52.5, text: '贴着茎降到离泥 0.66 m，断面由远及近、转到斜看'},
   {a: 52.5, b: 53.3, text: '鱼尾一扫，淤泥散开，目录按层点亮：中心 → 8 章 → 出处'},
   {a: 53.3, b: 56.0, text: '读：马灯靠近，断面占 39% 画高'},
-  {a: 56.0, b: 58.01, text: '牵丝：两根金丝朝斯涅尔窗里的 #02、#07 升上去'},
+  {a: 56.0, b: 58.0, text: '牵丝：两根金丝朝斯涅尔窗里的 #02、#07 升上去'},
+  {a: 58.0, b: 58.6, text: '答案珠裹在气泡里从「西行」孔冒出来，顺着金丝往上浮'},
+  {a: 58.6, b: 59.2, text: '珠从下沿升进来，镜头跟着抬到正上方、钻到它下面'},
+  {a: 59.2, b: 59.5, text: '珠先破水，「莫贺延碛」亮出来；镜头穿过水冠'},
+  {a: 59.5, b: 60.4, text: '一路仰着往上冲：云底被池塘照亮，井口越长越大'},
+  {a: 60.4, b: 60.75, text: '钻进井口，井壁往外流 → 白里切进星云'},
+  {a: 60.75, b: 61.0, text: '从云海里冲出来，云絮往四周甩出画'},
+  {a: 61.0, b: 61.7, text: '金丝收回 #02、#07：缩成琥珀小珠，挂到答案珠上'},
+  {a: 61.7, b: 62.05, text: '珠先飞出圆窗；圆窗长满画面，火光、马灯滑出画边'},
+  {a: 62.05, b: 62.21, text: '窗心的暗占满 → 预演开头的暗蓝，接 Ch2Camp'},
 ];
 const KEYS = [
   {t: 11.0, id: 'F1', img: 'f1.jpg', win: [10.6, 11.6]},
@@ -129,9 +154,12 @@ const KEYS = [
   {t: 51.0, id: 'F8a', img: 'f8a.svg', win: [50.5, 51.9]},
   {t: 52.9, id: 'F8r', img: 'f8r.svg', win: [52.5, 53.3]},
   {t: 54.0, id: 'F8b', img: 'f8b.svg', win: [53.4, 55.2]},
+  {t: 59.2, id: 'F9', img: 'f9.jpg', win: [58.95, 59.55]},
+  {t: 61.4, id: 'F10', img: 'f10.jpg', win: [61.1, 61.75]},
 ];
-/** hidden cuts (藏刀): ② in the cloud (26.0 s into the cloud in a white flash, 30.0 s to the top-down view), ③ at the water surface */
-const CUTS = [26.0, 30.0, 49.85];
+/** hidden cuts (藏刀): ② in the cloud (26.0 s into the cloud in a white flash, 30.0 s to the top-down view), ③ at the water surface;
+ *  the return: ③ the lens through the crown (59.27), ② the white (60.6), ① the pupil (62.2) */
+const CUTS = [26.0, 30.0, 49.85, 59.27, 60.6, 62.2];
 /** 6 frames of silence before the impact (sound only) */
 const SILENCE = 19.9;
 const fmtT = (t: number) => `0:${t.toFixed(2).padStart(5, '0')}`;
@@ -153,15 +181,16 @@ const Readout: React.FC<{label: string; value: string; unit: string; hi?: boolea
 type ChartSpec = {x0: number; x1: number; y0: number; y1: number; grid: number[]; band: [number, number, string, string]; label: string; log?: boolean};
 const CH_S: ChartSpec = {x0: PREVIZ_T0, x1: T_SKY, y0: 0.5, y1: 400, grid: [1, 10, 100], band: [0.5, 13, '#FFC46B', '星团空地 13 gu'], label: '离目标星团 gu，对数（白 = 镜头，黄 = 星球 → #02）', log: true};
 const CH_A: ChartSpec = {x0: T_SKY, x1: 40.0, y0: 0, y1: 560, grid: [0, 200, 400], band: [360, 560, '#B9B2F0', '云层'], label: '高度 m（白 = 镜头，黄 = 翠鸟）'};
-const CH_B: ChartSpec = {x0: 40.0, x1: PREVIZ_T1, y0: -5, y1: 15, grid: [-4, 0, 4, 8, 12], band: [-5, 0, '#4FD8FF', '水下'], label: '高度 m（白 = 镜头，黄 = 翠鸟 / 鱼，0 = 水面）'};
+const CH_B: ChartSpec = {x0: 40.0, x1: T_RET, y0: -5, y1: 15, grid: [-4, 0, 4, 8, 12], band: [-5, 0, '#4FD8FF', '水下'], label: '高度 m（白 = 镜头，黄 = 翠鸟 / 鱼，0 = 水面）'};
+const CH_R: ChartSpec = {x0: T_RET, x1: PREVIZ_T1, y0: 0.5, y1: 600, grid: [1, 10, 100], band: [0.5, 1, '#FFC46B', '窗口'], label: '离下一扇窗，对数（白；水下 / 地上 m，60.6 s 起星云 gu）', log: true};
 
-const Chart: React.FC<{t: number; spec: ChartSpec; ts: number[]; cam: number[]; bird: number[]}> = ({t, spec, ts, cam, bird}) => {
+const Chart: React.FC<{t: number; spec: ChartSpec; ts: number[]; cam: number[]; bird?: number[]}> = ({t, spec, ts, cam, bird}) => {
   const w = 520, h = 150, x0 = 46, y0 = 10, cw = w - x0 - 10, ch = h - 34;
   const X = (tt: number) => x0 + ((tt - spec.x0) / (spec.x1 - spec.x0)) * cw;
   const f = (m: number) => (spec.log ? Math.log10(Math.max(m, 1e-3)) : m);
   const Y = (m: number) => y0 + ch - ((f(m) - f(spec.y0)) / (f(spec.y1) - f(spec.y0))) * ch;
   const path = (ys: number[]) => ts.map((tt, k) => `${k ? 'L' : 'M'}${X(tt).toFixed(1)},${Y(ys[k]).toFixed(1)}`).join('');
-  const hc = interp(ts, cam, t), hb = interp(ts, bird, t);
+  const hc = interp(ts, cam, t), hb = bird ? interp(ts, bird, t) : 0;
   const [ba, bb, bc, bl] = spec.band;
   const top = Y(Math.max(ba, bb));
   return (
@@ -175,10 +204,10 @@ const Chart: React.FC<{t: number; spec: ChartSpec; ts: number[]; cam: number[]; 
         </g>
       ))}
       <path d={path(cam)} stroke="#F2F0FF" strokeWidth={2} fill="none" />
-      <path d={path(bird)} stroke="#FFC46B" strokeWidth={1.6} strokeDasharray="5 3" fill="none" />
+      {bird && <path d={path(bird)} stroke="#FFC46B" strokeWidth={1.6} strokeDasharray="5 3" fill="none" />}
       <line x1={X(t)} x2={X(t)} y1={y0} y2={y0 + ch} stroke="#FFFFFF" strokeOpacity={0.35} />
       <circle cx={X(t)} cy={Y(hc)} r={4.5} fill="#F2F0FF" />
-      <circle cx={X(t)} cy={Y(hb)} r={3.5} fill="#FFC46B" />
+      {bird && <circle cx={X(t)} cy={Y(hb)} r={3.5} fill="#FFC46B" />}
       <text x={x0} y={h - 8} fontSize={12} fill="#9C9AC0" fontFamily={SANS}>{spec.label}</text>
     </svg>
   );
@@ -219,6 +248,38 @@ const Timeline: React.FC<{t: number}> = ({t}) => {
     </svg>
   );
 };
+
+/** r28 · 59.25–59.33 s: the lens comes up through the crown -- water on the lens for a few frames (the bead stays clear in the middle) */
+const DROPS = Array.from({length: 74}, (_, k) => {
+  const h = (s: number) => {
+    const x = Math.sin(k * 127.1 + s * 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const a = h(1) * Math.PI * 2, r = 150 + 900 * Math.sqrt(h(2));
+  return {x: 960 + Math.cos(a) * r * 1.25, y: 540 + Math.sin(a) * r * 0.8, r: 8 + 46 * h(3) ** 2, o: 0.5 + 0.5 * h(4)};
+});
+const WetLens: React.FC<{a: number}> = ({a}) => (
+  <svg width={1920} height={1080} style={{position: 'absolute', left: 0, top: 0, opacity: a}}>
+    <defs>
+      <radialGradient id="wl-wash" cx="50%" cy="50%" r="70%">
+        <stop offset="0%" stopColor="#DDF4FF" stopOpacity={0} />
+        <stop offset="14%" stopColor="#DDF4FF" stopOpacity={0.15} />
+        <stop offset="60%" stopColor="#CFEBFA" stopOpacity={0.62} />
+        <stop offset="100%" stopColor="#B4DCF0" stopOpacity={0.8} />
+      </radialGradient>
+      <radialGradient id="wl-drop" cx="38%" cy="34%" r="70%">
+        <stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.95} />
+        <stop offset="35%" stopColor="#E6F7FF" stopOpacity={0.25} />
+        <stop offset="80%" stopColor="#BFE6F8" stopOpacity={0.35} />
+        <stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.85} />
+      </radialGradient>
+    </defs>
+    <rect x={0} y={0} width={1920} height={1080} fill="url(#wl-wash)" />
+    {DROPS.map((d, k) => (
+      <circle key={k} cx={d.x} cy={d.y} r={d.r} fill="url(#wl-drop)" opacity={d.o} />
+    ))}
+  </svg>
+);
 
 /**
  * 20.3–24.3 s: the chunk card under #02, the question re-formed above it and the match lines (F4's layout, kept relative to
@@ -295,17 +356,18 @@ export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}
   useEffect(() => {
     let dead = false;
     (async () => {
-      const [D, hb, wb, SD, gb, cb] = await Promise.all([
+      const [D, hb, wb, SD, gb, cb, RD] = await Promise.all([
         fetch(staticFile('ch2previz/scene.json')).then((r) => r.json()),
         fetch(staticFile('ch2previz/terrain_h.bin')).then((r) => r.arrayBuffer()),
         fetch(staticFile('ch2previz/terrain_wet.bin')).then((r) => r.arrayBuffer()),
         fetch(staticFile('ch2previz/sky.json')).then((r) => r.json()),
         fetch(staticFile('ch2previz/galaxy.bin')).then((r) => r.arrayBuffer()),
         fetch(staticFile('ch2previz/cloud_h.bin')).then((r) => r.arrayBuffer()),
+        fetch(staticFile('ch2previz/ret.json')).then((r) => r.json()),
       ]);
       if (dead) return;
       worldRef.current = new World(canvasRef.current!, D as PrevizData, new Float32Array(hb), new Uint8Array(wb), width, height,
-        {D: SD as SkyData, galaxy: gb, cloud: new Float32Array(cb)});
+        {D: SD as SkyData, galaxy: gb, cloud: new Float32Array(cb)}, RD as RetData);
       setReady(true);
       continueRender(loadHandle);
     })();
@@ -325,13 +387,22 @@ export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}
   const SD = worldRef.current?.s1?.D;
   const phase = PHASES.find((p) => t >= p.a && t < p.b) ?? PHASES[PHASES.length - 1];
   const beat = BEATS.find((b) => t >= b.a && t < b.b);
+  const RD = worldRef.current?.ret?.D;
+  const RH = RD?.hud;
   const M8 = t >= 40 && D?.model8 ? D.model8 : null;
-  const v = D ? (M8 ? interp(M8.t, M8.cam_v, t) : interp(D.model.t, D.model.cam_v, t)) : 0;
+  // (57.0–58.0 s: the camera is the return's re-shaped one -- its speed comes from ret.json)
+  const v = D ? (RH && t >= RH.t[0] ? interp(RH.t, RH.v, t) : M8 ? interp(M8.t, M8.cam_v, t) : interp(D.model.t, D.model.cam_v, t)) : 0;
   const share = M8 ? interp(M8.t, M8.share, t) : null;
   const m1 = (x: number) => (Math.abs(x) < 20 ? Math.abs(x).toFixed(1) : Math.abs(x).toFixed(0));
   const cut = sstep(29.9, 29.97, t) * (1 - sstep(30.03, 30.11, t));
   // 26.0 s: the falling star hits the cloud top -> white flash; the cut into the cloud well is hidden in it
   const white = flash ? sstep(25.92, 26.0, t) * (1 - sstep(26.0, 26.25, t)) : 0;
+  // the return (r28): the crown over the lens as it comes up through the surface; the white of the cloud (the cut into the nebula
+  // at 60.6, mirroring 26.0); the pupil -- the window's dark centre settles into the previz's dark, held from 62.13 s for Ch2Camp
+  const crown = sstep(59.245, 59.265, t) * (1 - sstep(59.29, 59.33, t));
+  const white2 = flash ? sstep(60.55, 60.6, t) * (1 - sstep(60.6, 60.75, t)) : 0;
+  const dark = sstep(62.05, 62.13, t);
+  const ri = info?.ret;
   const key = KEYS.find((k) => k.img && t >= k.win[0] && t < k.win[1]);
   const keyA = key ? Math.min(sstep(key.win[0], key.win[0] + 0.15, t), 1 - sstep(key.win[1] - 0.15, key.win[1], t)) : 0;
   const sky = t < T_SKY ? info?.sky : undefined;
@@ -353,13 +424,27 @@ export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}
       <AbsoluteFill style={{opacity: cut, background: 'radial-gradient(ellipse at 45% 55%, #E9E7F7 0%, #C9C6E4 45%, #9F9CC8 100%)'}} />
       {SD && sky && <HitCard t={t} S={SD} p02={sky.p02} p07={sky.p07} />}
       {white > 0 && <AbsoluteFill style={{opacity: white, background: 'radial-gradient(ellipse at 45% 70%, #FFFFFF 0%, #F4F1FF 55%, #DCD8F4 100%)'}} />}
+      {crown > 0 && <WetLens a={crown} />}
+      {white2 > 0 && <AbsoluteFill style={{opacity: white2, background: 'radial-gradient(ellipse at 50% 50%, #FFFFFF 0%, #F6F2FF 50%, #DCD6F4 100%)'}} />}
+      {dark > 0 && <AbsoluteFill style={{opacity: dark, background: DARK}} />}
       {hud && D && info && (
         <AbsoluteFill>
           <div style={{position: 'absolute', left: 46, top: 34, padding: '14px 22px', background: 'rgba(11,10,28,0.55)', borderRadius: 12}}>
             <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 30, color: '#F2F0FF', letterSpacing: '0.04em'}}>第二章 · 3D 粗模预演</div>
-            <div style={{fontFamily: SANS, fontSize: 18, color: '#B9B2F0', marginTop: 6}}>6–58 s · 白模，只看镜头路径和节奏</div>
+            <div style={{fontFamily: SANS, fontSize: 18, color: '#B9B2F0', marginTop: 6}}>6–62.2 s · 白模，只看镜头路径和节奏</div>
           </div>
-          {sky ? (
+          {ri && t >= T_RET ? (
+          <div style={{position: 'absolute', right: 46, top: 34, width: 420, padding: '14px 22px 10px', background: 'rgba(11,10,28,0.55)', borderRadius: 12, textAlign: 'right'}}>
+            <div style={{fontFamily: MONO, fontSize: 46, color: '#FFFFFF', letterSpacing: '0.02em'}}>{fmtT(t)}</div>
+            <div style={{fontFamily: SANS, fontSize: 21, color: phase.c, marginTop: 2, marginBottom: 8}}>{phase.label}</div>
+            <Readout label={ri.next === 'surface' ? '离水面' : ri.next === 'mouth' ? '离云井口' : '离圆窗'} value={m1(ri.d)} unit={ri.unit} hi={t >= 60.4 && t < 60.6} />
+            <Readout label="镜头速度" value={ri.v.toFixed(ri.v < 20 ? 1 : 0)} unit={`${ri.unit}/s`} hi={t >= 59.6 && t < 60.2} />
+            <Readout label="俯仰" value={`${info.pitch < -0.5 ? '−' : ''}${Math.abs(info.pitch).toFixed(0)}°`} unit="" hi={t >= 58.5 && t < 59.2} />
+            <Readout label="焦段" value={`${info.lens}`} unit="mm" />
+            <Readout label="珠半径" value={ri.beadPx.toFixed(0)} unit="px" hi={t >= 61.75 && t < 62.13} />
+            <Readout label="下一扇窗占画高" value={ri.win.toFixed(0)} unit="%" hi={(t >= 59.0 && t < 59.25) || (t >= 61.3 && t < 61.5)} />
+          </div>
+          ) : sky ? (
           <div style={{position: 'absolute', right: 46, top: 34, width: 420, padding: '14px 22px 10px', background: 'rgba(11,10,28,0.55)', borderRadius: 12, textAlign: 'right'}}>
             <div style={{fontFamily: MONO, fontSize: 46, color: '#FFFFFF', letterSpacing: '0.02em'}}>{fmtT(t)}</div>
             <div style={{fontFamily: SANS, fontSize: 21, color: phase.c, marginTop: 2, marginBottom: 8}}>{phase.label}</div>
@@ -403,6 +488,8 @@ export const Ch2Previz: React.FC<{hud?: boolean; warm?: number; flash?: boolean}
           )}
           {sky && skyChart ? (
             <Chart t={t} spec={CH_S} ts={skyChart.ts} cam={skyChart.cam} bird={skyChart.yel} />
+          ) : RH && t >= T_RET ? (
+            <Chart t={t} spec={CH_R} ts={RH.t.slice(10)} cam={RH.d.slice(10).map((d) => Math.max(0.5, d))} />
           ) : M8 ? (
             <Chart t={t} spec={CH_B} ts={M8.t} cam={M8.cam_h} bird={M8.bird_h} />
           ) : (

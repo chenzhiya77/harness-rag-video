@@ -2,8 +2,10 @@
 # units: world units u (1 u = 0.39 m), y up.  Output -> harness-rag-opening/public/ch2previz/
 # r26: `python previz_export.py sky` writes only the 6–26 s files (sky.json, galaxy.bin, cloud_h.bin) from m15.py and leaves
 # scene.json untouched (re-exporting it on Windows flips last digits, see README); 26–58 s keeps coming from scene.json.
+# r28: `python previz_export.py ret` writes only ret.json (57–62.2 s, the return, from m28.py); scene.json / sky.json untouched.
 import sys, os, math, json
 SKY = 'sky' in sys.argv[1:]
+RET = 'ret' in sys.argv[1:]
 sys.argv = ['x']
 os.chdir('/data/ch2_concept'); sys.path.insert(0, '/data/ch2_concept')
 
@@ -91,9 +93,99 @@ def export_sky(OUT):
     print('sky: %d rows, galaxy %d stars (%d near the arm path) + %d gas, cloud tile %.0f gu (x%.2f), %d dust; sky.json %d KB, galaxy.bin %d KB' % (
         len(ts), ns, int(near.sum()), ng, cloud['size'], sc_cl, len(dust), os.path.getsize(OUT + '/sky.json') // 1024, os.path.getsize(OUT + '/galaxy.bin') // 1024))
 
+def export_ret(OUT):
+    """57–62.2 s (回程): camera / bead rows at 60 Hz -- 57.0–60.6 s in previz world units u (m8's frame mapped as for 40–58 s; 57.0–58.0
+    re-shapes m8's last second so the camera no longer comes to rest at 58.0), 60.6–62.2 s in galaxy units gu (the nebula) -- plus the
+    cloud base and its well mouth, #02 / #07 reeled in, the eye window, wisps, and the HUD model"""
+    import numpy as np
+    import m28 as R
+    import m8 as M8
+    MU = R.MU
+    SW, LW, UP = np.array([M8.FSH, 0.0, M8.FSL]), np.array([M8.RSH, 0.0, M8.RSL]), np.array([0.0, 1.0, 0.0])
+    v8 = lambda d: d[0] * SW + d[1] * LW + d[2] * UP          # m8 (s, l, y) -> world, component-wise (left-handed, as for 40–58 s)
+    w8 = lambda p: v8(p) / MU                                 # T_W is the world origin
+    def quat(r, u, f):                                        # three.js camera: X = r, Y = u, Z = -f
+        m = np.stack([r, u, -f], 1); tr = m[0, 0] + m[1, 1] + m[2, 2]
+        if tr > 0:
+            s = 0.5 / math.sqrt(tr + 1.0); q = [(m[2, 1] - m[1, 2]) * s, (m[0, 2] - m[2, 0]) * s, (m[1, 0] - m[0, 1]) * s, 0.25 / s]
+        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+            s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]); q = [0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s]
+        elif m[1, 1] > m[2, 2]:
+            s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]); q = [(m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s]
+        else:
+            s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]); q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s]
+        q = np.array(q); return q / np.linalg.norm(q)
+    r4 = lambda v, n=4: [round(float(x), n) for x in v]
+    ts = np.round(np.arange(R.T57, R.TOUT + 1e-9, 1 / 60), 6)
+    earth_cam, earth_bead, neb_cam, neb_bead, s02, s07 = [], [], [], [], [], []
+    hud = dict(t=[], d=[], v=[], pitch=[], bead_px=[], win=[], alt=[])
+    prevC = None
+    for t in ts:
+        if t < R.TCL:
+            s = R.earth_state(t)
+            r, u, f = v8(s['r']), v8(s['u']), v8(s['f'])
+            earth_cam.append(r4(w8(s['C'])) + r4(quat(r, u, f), 6) + [round(s['vf'], 4), int(round(float(M8.vf2mm(s['vf']))))])
+            earth_bead.append(r4(w8(s['B'])) + [round(s['rb'] / MU, 4)])
+        else:
+            C = R.neb_cam(t)[0]; f, rr = R.F_NEB, R.R_NEB; u = np.cross(rr, f)
+            neb_cam.append(r4(C) + r4(quat(rr, u, f), 6) + [round(R.VF_NEB, 4), round(float(M8.vf2mm(R.VF_NEB)), 1)])
+            neb_bead.append(r4(R.neb_bead(t)[0]) + [R.R_BN])
+            for lst, w in ((s02, 2), (s07, 7)):
+                p, uu = R.neb_star(t, w); lst.append(r4(p[0]) + [round(float(uu[0]), 4)])
+    # HUD model (10 Hz): distance to the next window, speed, pitch, the bead's screen radius, the next window's share of the frame height
+    for t in np.round(np.arange(R.T57, R.TOUT + 1e-9, 0.1), 3):
+        if t < R.TCL:
+            s = R.earth_state(t); C = s['C']; h = 1e-3
+            v = float(np.linalg.norm(R.earth_state(min(t + h, R.TCL - 1e-6))['C'] - R.earth_state(max(t - h, R.T57))['C']) / (2 * h))
+            d = -C[2] if C[2] < 0 else max(0.0, R.MOUTH[2] - C[2]) / max(1e-3, s['f'][2])
+            F = 540 / math.tan(math.radians(s['vf'] / 2)); bpx = (s['rb'] * F / max(np.linalg.norm(s['B'] - C), 1e-3)) * 1920 / 1920
+            hud['alt'].append(round(float(C[2]), 3)); hud['pitch'].append(round(math.degrees(math.asin(max(-1, min(1, s['f'][2])))), 2))
+            hud['win'].append(round(100 * R.earth_window_share(s), 1))
+        else:
+            D = float(R.neb_D(t)); h = 1e-3; v = float((R.neb_D(t - h) - R.neb_D(t + h)) / (2 * h)) if t > R.TCL + h else float(D * R.RA_NEB)
+            d = D; bpx = float(R.neb_bead_px(t)); hud['alt'].append(round(float(R.YW - D), 3)); hud['pitch'].append(90.0)
+            hud['win'].append(round(100 * float(R.window_share(t)), 1))
+        hud['t'].append(float(t)); hud['d'].append(round(float(d), 3)); hud['v'].append(round(v, 2)); hud['bead_px'].append(round(float(bpx), 1))
+    # the cloud base around the well's mouth (world u): an annulus seen from below, and wisps in the throat; the nebula's cloud-sea wisps (gu)
+    rng = np.random.default_rng(28)
+    HC = w8(R.MOUTH); BEAMw = v8(R.BEAM)
+    wisps = []
+    for k in range(90):
+        a = rng.uniform(0, 2 * math.pi); rr_ = rng.uniform(2.0, 26.0) / MU; along = rng.uniform(-40.0, 34.0) / MU
+        e1 = np.cross(BEAMw, [0, 0, 1.0]); e1 /= np.linalg.norm(e1); e2 = np.cross(BEAMw, e1)
+        p = HC + BEAMw * along + rr_ * (math.cos(a) * e1 + math.sin(a) * e2)
+        wisps.append(r4(p, 2) + [round(rng.uniform(3.0, 11.0) / MU, 2), round(rng.uniform(0.35, 0.8), 3)])
+    puffs = []
+    for k in range(110):
+        a = rng.uniform(0, 2 * math.pi); rr_ = rng.uniform(0.4, 3.2); y = rng.uniform(R.Y_CLOUD - 2.5, R.Y_CLOUD + 6.0)
+        puffs.append(r4([R.AXIS[0] + rr_ * math.cos(a), y, R.AXIS[1] + rr_ * math.sin(a)], 3) + [round(rng.uniform(0.5, 1.6), 3), round(rng.uniform(0.35, 0.8), 3)])
+    # r28 detail: near stars around the nebula line, drawn as streaks along the camera's motion (星拉成放射线); thicker in the disk's
+    # star layer the line crosses at 61.36 s; colour index 0 white, 1 blue, 2 lavender, 3 amber
+    streak = []
+    for k in range(2600):
+        a = rng.uniform(0, 2 * math.pi); rr_ = 0.25 + 7.0 * rng.random() ** 1.6
+        y = rng.normal(0.0, 0.9) if k < 1100 else rng.uniform(R.Y_CLOUD + 1.0, R.YW - 1.5)
+        streak.append(r4([R.AXIS[0] + rr_ * math.cos(a), y, R.AXIS[1] + rr_ * math.sin(a)], 3) + [round(rng.uniform(0.25, 1.0), 3), int(rng.choice(4, p=[0.45, 0.25, 0.22, 0.08]))])
+    keys = {k_: round(float(getattr(R, k_)), 4) for k_ in ('T57', 'T572', 'T58', 'T_IN', 'T_LOCK', 'TBR', 'TCL', 'TF10', 'T_LEAD', 'T_DARK0', 'T_DARK', 'TOUT')}
+    keys.update(R02a=R.R02[0], R02b=R.R02[1], R07a=R.R07[0], R07b=R.R07[1])
+    ret = dict(t0=R.T57, t1=R.TOUT, fps_samples=60, keys=keys, phases=[[a, b, s_] for a, b, s_ in R.PH],
+               earth=dict(t0=R.T57, cam=earth_cam, bead=earth_bead, hole=r4(w8(R.HOLE)), breach=r4(w8(R.BREACH)),
+                          deck=dict(hc=r4(HC, 3), beam=r4(BEAMw, 6), ceil=R.CEIL_U, r_hole=round(R.R_MOUTH / MU, 3), r_out=round(R.R_MOUTH / MU * 3.0, 3)),
+                          wisps=wisps, mu=MU),
+               neb=dict(t0=R.TCL, cam=neb_cam, bead=neb_bead, s02=s02, s07=s07, r_small=R.R_SMALL,
+                        window=dict(c=r4([R.AXIS[0], R.YW, R.AXIS[1]]), r=r4(R.R_NEB, 6), u=r4(np.cross(R.R_NEB, R.F_NEB), 6), ea=R.EA, eb=round(R.EB, 4)),
+                        puffs=puffs, streak=streak, p02=r4(R.P02), p07=r4(R.P07)),
+               hud=hud)
+    json.dump(ret, open(OUT + '/ret.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
+    print('ret: %d earth rows (57.0–%.2f s), %d nebula rows; ret.json %d KB' % (len(earth_cam), R.TCL - 1 / 60, len(neb_cam), os.path.getsize(OUT + '/ret.json') // 1024))
+    c0 = np.array(earth_cam[0]); print('  57.0 camera row: %s' % c0[:7])
+
 if SKY:
     os.makedirs('/data/harness-rag-opening/public/ch2previz', exist_ok=True)
     export_sky('/data/harness-rag-opening/public/ch2previz'); sys.exit(0)
+if RET:
+    os.makedirs('/data/harness-rag-opening/public/ch2previz', exist_ok=True)
+    export_ret('/data/harness-rag-opening/public/ch2previz'); sys.exit(0)
 
 import numpy as np
 from math import exp, log

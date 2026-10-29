@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
 第 24 轮 · 回程两张关键帧（程序化粗渲）。两张都是仰拍，答案珠钉在画面正中（§5：屏幕位置一直不变）。
-  python3 return24.py breach [S]   F9 · 0:59.2 破水：水下 1.2 m 仰看（≈17 mm），斯涅尔窗长满画面
+  python3 return24.py breach [S]   F9 · 0:59.2 破水：珠下 1.2 m 正仰拍，斯涅尔窗长满画面
   python3 return24.py stars [S]    F10 · 1:01.4 收星：刚穿过云井口，星云里往上升，前方是小黄鸭的「呆萌」圆眼
 S = 超采样倍数（默认 2；1 用来快速看）。输出 out24/ret_<which>_raw.png + _info.json；
 字幕、标签、批注在 return24_notes.py。
+第 28 轮：照预演 59.2 / 61.4 s 的机位重出（m28.py：F9 10.7 mm、水 n = 1.2，井口偏在珠的正上方，云底按预演；
+F10 #02 / #07 的位置照预演）。RET24_V1=1 出第 24 轮版（17 mm、n = 1.333、正中的大井口），逐像素和旧版一样。
 """
-import sys, math, time, json
+import sys, os, math, time, json
 import numpy as np, cv2
 from PIL import Image, ImageDraw
 sys.path.insert(0, '/data/ch2_concept')
@@ -20,8 +22,13 @@ W, H = 1920, 1080
 WS, HS = W * S, H * S
 CX, CY = 960.0, 540.0          # the answer bead, pinned to frame centre in every 3D shot of the return (§5)
 BEAD_R = 88.0
-FPX = 760.0                    # focal length in final px: vertical FOV 70.8° (≈17 mm full frame)
-NW = 1.333
+# r28: F9 / F10 re-shot from the previz cameras at 59.2 / 61.4 s (m28.py).  RET24_V1=1 renders round 24's versions (out/old/).
+V1 = os.environ.get('RET24_V1') == '1'
+FPX = 760.0                    # focal length in final px: vertical FOV 70.8° (F10; F9 v1)
+NW = 1.333                     # F9 v1: real water
+if BREACH and not V1:
+    NW = 1.2                   # the previz's water (Snell window 56.4°)
+    FPX = 862.0 / math.tan(math.asin(1 / NW))   # 573 px (vfov 86.7°, the previz's 10.7 mm): the window is still F9's 862 px
 t0 = time.time()
 rng = np.random.default_rng(59 if BREACH else 61)
 
@@ -37,6 +44,7 @@ EM = np.zeros((H // 2, W // 2, 3), np.float32)   # emissive at final/2 -> bloom
 def grid(x0, y0, x1, y1):
     a, b = max(0, int(math.floor(x0 * S))), min(WS, int(math.ceil(x1 * S)))
     c, d = max(0, int(math.floor(y0 * S))), min(HS, int(math.ceil(y1 * S)))
+    b, d = max(a, b), max(c, d)                    # (r28: wholly off the frame -> empty)
     yy, xx = np.mgrid[c:d, a:b].astype(np.float32)
     return (slice(c, d), slice(a, b)), (xx + 0.5) / S, (yy + 0.5) / S
 
@@ -193,9 +201,21 @@ def star_sprite(lay, x, y, col, amp=1.0, spikes=44.0, ang=12.0, core=1.4, halo=7
 # ================================================================== F9 · 0:59.2 破水
 HD = 1.2                                       # camera depth below the surface (m)
 RIM = FPX * math.tan(math.asin(1 / NW))        # Snell window radius, final px (≈ 862)
-MOON = (75.0, 166.0, 1.95)                     # air zenith, azimuth (screen polar: 0 right, 90 up), angular radius (deg)
-ST2 = (27.0, 128.0); ST7 = (30.5, 58.0)        # #02 / #07: air zenith, azimuth
-Z_HOLE, Z_CB = 40.0, 66.0                      # cloud-well mouth / where the cloud deck ends (air zenith, deg)
+if V1:
+    MOON = (75.0, 166.0, 1.95)                 # air zenith, azimuth (screen polar: 0 right, 90 up), angular radius (deg)
+    ST2 = (27.0, 128.0); ST7 = (30.5, 58.0)    # #02 / #07: air zenith, azimuth
+    Z_HOLE, Z_CB = 40.0, 66.0                  # cloud-well mouth / where the cloud deck ends (air zenith, deg)
+else:
+    # r28, from the previz at 59.2 s (m28.py; the camera looks straight up, 1.2 m under the bead, heading -7 deg: screen up = away
+    # from the moon).  The mouth is where the moon beam leaves the cloud base: 94.7 m off the axis at polar 78 deg, 362 m up, 89.7 m
+    # radius (air zenith 14.7 deg, ~13 deg wide); the cloud base is an annulus round it out to ~3x the mouth, ragged; #02 / #07 are
+    # where 56-58 s's threads point, outside the mouth; the 15 deg moon is below the frame.
+    MOON = (75.0, 277.0, 1.95)
+    ST2 = (24.8, 248.8); ST7 = (37.0, 298.4)
+    Z_HOLE, Z_CB = 14.7, 45.0                  # (only for the readout / star scatter: the geometry below is the deck plane's)
+    H_DECK = 361.0 + HD                        # the cloud base above the lens (m)
+    MOUTH_XY = (94.7 * math.cos(math.radians(78.2)), 94.7 * math.sin(math.radians(78.2)))   # m, screen axes (x right, y up)
+    R_MOUTH, R_DECK = 89.7, 269.0
 
 def za_to_r(za):
     s = math.sin(math.radians(za)) / NW; return FPX * s / math.sqrt(1 - s * s)
@@ -217,9 +237,19 @@ def fwd(X, Y, t):
 def surf_px(X, Y):
     return CX + FPX * np.asarray(X) / HD, CY - FPX * np.asarray(Y) / HD
 
-LEAF = dict(X=1.0, Y=-0.62, t=0.28, R=0.44)    # 「玄奘」立叶 (raised leaf) — the bead grazes it right after the breach
-FLOWER = dict(X=-1.0, Y=-0.30, t=0.30, R=0.18) # its pink lotus; the golden seedpod lights up at 59.2-60.6
-PADS = [(1.22, 0.74, 0.26), (-1.26, 0.70, 0.25), (-1.30, -0.72, 0.27), (1.28, -0.70, 0.25), (1.43, -0.06, 0.21), (-1.45, 0.02, 0.2)]
+if V1:
+    LEAF = dict(X=1.0, Y=-0.62, t=0.28, R=0.44)    # 「玄奘」立叶 (raised leaf) — the bead grazes it right after the breach
+    FLOWER = dict(X=-1.0, Y=-0.30, t=0.30, R=0.18) # its pink lotus; the golden seedpod lights up at 59.2-60.6
+    PADS = [(1.22, 0.74, 0.26), (-1.26, 0.70, 0.25), (-1.30, -0.72, 0.27), (1.28, -0.70, 0.25), (1.43, -0.06, 0.21), (-1.45, 0.02, 0.2)]
+else:
+    # r28: the previz's leaves round the breach point (scene.json, within 3.1 m; screen axes, m), the 1.05 m standing 「玄奘」 leaf;
+    # the lotus is not in the previz: 1.7 m off the leaf's centre like F7 / F8w, enlarged as in round 25; its bearing is this shot's
+    # (as F8w / F8m moved theirs): F7's side (toward the moon) is below the frame, the lens side is under the subtitle, so above the leaf
+    LEAF = dict(X=0.90, Y=-2.11, t=1.05, R=1.03)
+    FLOWER = dict(X=0.90, Y=-0.41, t=0.30, R=0.29)
+    PADS = [(-1.54, 0.79, 0.77), (1.55, -1.00, 0.83), (-2.06, 0.05, 0.57), (2.17, -0.84, 0.72), (-2.26, 1.01, 0.69), (-2.02, 1.54, 0.61),
+            (-1.65, 2.11, 0.90), (2.67, -1.09, 0.90), (2.14, 1.95, 0.68), (-1.72, -2.34, 0.83), (0.81, 2.85, 0.84), (-0.12, -2.98, 0.59),
+            (-2.17, 2.15, 0.84)]
 
 def sky_layer():
     """night sky above the pond in 'flat-surface' screen coordinates (what a calm surface would show)"""
@@ -239,29 +269,60 @@ def sky_layer():
         za = np.arcsin(np.clip(sn, 0, 0.99999)); zad = np.degrees(za)
         tz = np.tan(np.minimum(za, math.radians(89.0)))
         cxm, cym = 100.0 * tz * np.cos(az), 100.0 * tz * np.sin(az)       # cloud base at 100 m
-        zh = Z_HOLE + 2.2 * nh(az); zc = Z_CB + 2.6 * nc(az)
+        if V1:
+            zh = Z_HOLE + 2.2 * nh(az); zc = Z_CB + 2.6 * nc(az)
+        else:
+            # r28: the rays hit the cloud base H_DECK up; the mouth is off the axis, the deck an annulus round it
+            Px, Py = H_DECK * tz * np.cos(az), H_DECK * tz * np.sin(az)
+            dmx, dmy = Px - MOUTH_XY[0], Py - MOUTH_XY[1]
+            dm = np.sqrt(dmx * dmx + dmy * dmy); am_ = np.arctan2(dmy, dmx)
+            rim_r = R_MOUTH * (1 + 0.035 * nh(am_))
+            ne = ang_noise(8, 6, 24, 0.7)
+            out_r = R_DECK * (0.80 + 0.26 * np.clip(0.5 + 0.5 * nc(am_), 0, 1) + 0.07 * ne(am_))   # (the previz: solid to 0.8 R, gone by R)
         # --- nebula seen through the top of the cloud well
         g1 = gas(cxm * 3, cym * 3); g2 = gas2(cxm * 3, cym * 3)
         neb = L((34, 20, 84)) + L((150, 90, 225)) * (0.20 * np.clip(g1 + 0.2, 0, None) ** 1.5)[..., None] \
             + L((225, 110, 190)) * (0.10 * np.clip(g2 - 0.3, 0, None) ** 2)[..., None]
         # --- cloud base: soft lumps, teal-tinted by the pond near the well, silver-blue farther out, side-lit by the low moon
-        bv, bgx, bgy = big(cxm, cym, grad=True); dv = det(cxm, cym)
+        if V1: bv, bgx, bgy = big(cxm, cym, grad=True); dv = det(cxm, cym)
+        else: bv, bgx, bgy = big(Px * 0.8, Py * 0.8, grad=True); dv = det(Px * 0.8, Py * 0.8)    # r28: the real cloud base (362 m up)
         v = np.clip(0.5 + 0.34 * bv, 0, 1)
         billow = 1 - np.clip(np.abs(dv), 0, 1.5) / 1.5                # puffy lumps with darker creases
-        thr = 0.16 + 0.56 * sstep(zc - 15, zc, zad)              # the deck breaks up toward its outer edge
-        cov = sstep(thr - 0.10, thr + 0.10, v)
         side = np.clip((bgx * math.cos(amr) + bgy * math.sin(amr)) * 25.0, -1, 1)
         nearm = (np.cos(az - amr) * 0.5 + 0.5) ** 3
-        tint = sstep(Z_HOLE, Z_CB - 4, zad)[..., None]
-        ccol = L((164, 190, 222)) * (1 - tint) + L((182, 184, 224)) * tint
-        gapedge = np.exp(-((v - thr) / 0.12) ** 2)                 # darker rims where the deck breaks up
-        bright = (0.10 + 0.12 * v + 0.05 * side * v + 0.26 * nearm * sstep(Z_CB - 22, Z_CB, zad)) * (1 - 0.35 * gapedge) * (0.78 + 0.30 * billow)
-        cloud = ccol * bright[..., None]
+        gapedge_w = 0.12
+        if V1:
+            thr = 0.16 + 0.56 * sstep(zc - 15, zc, zad)              # the deck breaks up toward its outer edge
+            tint = sstep(Z_HOLE, Z_CB - 4, zad)[..., None]
+            moonside = sstep(Z_CB - 22, Z_CB, zad)
+        else:
+            thr = -0.25 + 1.25 * sstep(out_r - 85, out_r + 10, dm)   # solid (the previz's deck), torn only toward its edge
+            pond = np.exp(-(np.sqrt(Px * Px + Py * Py) / 170.0) ** 2)  # the pond under the lens lights it from below (teal)
+            tint = (1 - pond)[..., None]
+            moonside = sstep(out_r - 90, out_r, dm)
+        cov = sstep(thr - 0.10, thr + 0.10, v)
+        gapedge = np.exp(-((v - thr) / gapedge_w) ** 2)            # darker rims where the deck breaks up
+        if V1:
+            ccol = L((164, 190, 222)) * (1 - tint) + L((182, 184, 224)) * tint
+            bright = (0.10 + 0.12 * v + 0.05 * side * v + 0.26 * nearm * moonside) * (1 - 0.35 * gapedge) * (0.78 + 0.30 * billow)
+            cloud = ccol * bright[..., None]
+        else:
+            # r28: the previz's cloud base (#5E6390, teal over the pond): a dark slate-violet ceiling, silvered on the moon side
+            bright = (0.35 + 0.30 * v + 0.12 * side * v) * (1 - 0.30 * gapedge) * (0.82 + 0.25 * billow) * (1 - 0.45 * sstep(out_r - 150, out_r, dm))
+            cloud = L((92, 100, 148)) * bright[..., None] + L((205, 212, 232)) * (0.06 * nearm * moonside * (0.5 + 0.5 * billow))[..., None]
+            cloud = cloud + L((58, 150, 160)) * (0.20 * pond * (0.6 + 0.4 * v))[..., None]
+            cloud = cloud + L((190, 140, 240)) * (0.10 * np.exp(-((dm - rim_r) / 22.0) ** 2) * (0.7 + 0.3 * billow))[..., None]
         # the well's inner walls (inside the mouth), lit purple from the nebula above: brightest at the top
-        inner = zh - 5.5
-        m_neb = sstep(inner + 0.6, inner - 0.6, zad)
-        m_wall = (1 - m_neb) * sstep(zh + 0.4, zh - 0.4, zad)
-        fw = np.clip((zad - inner) / 5.5, 0, 1)
+        if V1:
+            inner = zh - 5.5
+            m_neb = sstep(inner + 0.6, inner - 0.6, zad)
+            m_wall = (1 - m_neb) * sstep(zh + 0.4, zh - 0.4, zad)
+            fw = np.clip((zad - inner) / 5.5, 0, 1)
+        else:
+            inner = rim_r * 0.86
+            m_neb = sstep(inner + 2.0, inner - 2.0, dm)
+            m_wall = (1 - m_neb) * sstep(rim_r + 1.5, rim_r - 1.5, dm)
+            fw = np.clip((dm - inner) / (rim_r - inner), 0, 1)
         wall_col = L((200, 140, 240)) * ((0.36 - 0.26 * fw) * (0.70 + 0.45 * billow) * (0.85 + 0.3 * v))[..., None]
         # --- clear band under the deck: moonlit night sky
         gam = np.degrees(np.arccos(np.clip(np.sin(za) * math.sin(zmr) * np.cos(az - amr) + np.cos(za) * math.cos(zmr), -1, 1)))
@@ -273,7 +334,15 @@ def sky_layer():
         e = 1.4 + 2.6 * (0.5 + 0.5 * nr(az))
         ridge = sstep(90.0 - e - 0.25, 90.0 - e + 0.25, zad)
         # --- assemble
-        deck = (1 - m_neb - m_wall) * (1 - sstep(zc - 0.5, zc + 0.5, zad))
+        if V1:
+            deck = (1 - m_neb - m_wall) * (1 - sstep(zc - 0.5, zc + 0.5, zad))
+        else:
+            din = 1 - sstep(out_r, out_r + 40.0, dm)
+            # beyond it the cloud sea thins into scattered lumps, fewer toward the horizon (dim: the edge darkening above)
+            v2_ = np.clip(0.5 + 0.34 * big(Px * 1.7 + 410.0, Py * 1.7 - 230.0), 0, 1)
+            thr2 = 0.72 + 0.45 * sstep(out_r, 2.0 * out_r, dm)
+            cov = cov * din + sstep(thr2 - 0.07, thr2 + 0.07, v2_) * (1 - din) * 0.70
+            deck = (1 - m_neb - m_wall) * (zad < 88.5)
         cd = (cov * deck)[..., None]
         col = neb * m_neb[..., None] + wall_col * m_wall[..., None] + cloud * cd + clear * (1 - m_neb - m_wall - cov * deck)[..., None]
         col = col * (1 - moon[..., None]) + L((255, 247, 228)) * (6.5 * maria * moon)[..., None]
@@ -281,13 +350,22 @@ def sky_layer():
         SKY[y0:y1] = col
     # stars through the hole (and a few in the clear band)
     n = 900
-    rr = np.sqrt(rng.uniform(0, 1, n)) * za_to_r(Z_HOLE - 5.5); aa = rng.uniform(0, 2 * np.pi, n)
+    if V1:
+        rr = np.sqrt(rng.uniform(0, 1, n)) * za_to_r(Z_HOLE - 5.5); aa = rng.uniform(0, 2 * np.pi, n)
+    else:   # inside the mouth: points in the cloud-base plane -> directions -> flat-surface px
+        q = np.sqrt(rng.uniform(0, 1, n)) * R_MOUTH * 0.84; b_ = rng.uniform(0, 2 * np.pi, n)
+        qx, qy = MOUTH_XY[0] + q * np.cos(b_), MOUTH_XY[1] + q * np.sin(b_)
+        aa = np.arctan2(qy, qx); rr = np.array([za_to_r(math.degrees(math.atan(math.hypot(a_, c_) / H_DECK))) for a_, c_ in zip(qx, qy)])
     pts = np.stack([CX + rr * np.cos(aa), CY - rr * np.sin(aa)], 1)
     amp = rng.pareto(1.8, n) * 0.06 + 0.02
     cols = np.array([L((230, 225, 255)), L((190, 200, 255)), L((255, 230, 210)), L((220, 190, 255))])[rng.integers(0, 4, n)]
     lay = splat_layer(pts, amp, cols, 0.75)
     n2 = 140
     zz = rng.uniform(Z_CB + 3, 86, n2); aa2 = rng.uniform(0, 2 * np.pi, n2)
+    if not V1:   # only where the deck does not cover (outside ~R_DECK of the mouth)
+        hx, hy = H_DECK * np.tan(np.radians(zz)) * np.cos(aa2), H_DECK * np.tan(np.radians(zz)) * np.sin(aa2)
+        keep = np.hypot(hx - MOUTH_XY[0], hy - MOUTH_XY[1]) > R_DECK * 0.95
+        zz, aa2 = zz[keep], aa2[keep]; n2 = int(keep.sum())
     rr2 = np.array([za_to_r(z) for z in zz])
     pts2 = np.stack([CX + rr2 * np.cos(aa2), CY - rr2 * np.sin(aa2)], 1)
     lay += splat_layer(pts2, rng.pareto(2.0, n2) * 0.04 + 0.015, np.repeat(L((220, 225, 255))[None], n2, 0), 0.7)
@@ -644,19 +722,27 @@ def draw_burst():
 def camp_glint():
     """the cliff-top campfire: a warm point on the squashed ridge, just left of the moon (as in F8w)"""
     nr = ang_noise(7, 4, 16, 0.8)                  # same ridge profile as sky_layer()
-    az = 168.0
+    az = MOON[1] + 2.0                             # (r28: with the moon, below the frame)
     e = 1.4 + 2.6 * (0.5 + 0.5 * float(nr(math.radians(az))))
     x, y = dir_px(90.0 - e - 0.35, az)
+    if not (-20 < x < W + 20 and -20 < y < H + 20): return (x, y)     # r28: below the frame
     blob(x, y, 1.3, L((255, 196, 120)), 3.0, target='img')
     blob(x, y, 4.5, L((255, 150, 60)), 0.25, target='img')
     blob(x, y, 6.0, L((255, 160, 70)), 0.5)
     return (x, y)
 
 def build_breach():
-    info = {'which': 'breach', 'bead': (CX, CY), 'bead_r': BEAD_R, 'rim': RIM, 'hole_r': za_to_r(Z_HOLE), 'deck_r': za_to_r(Z_CB)}
+    info = {'which': 'breach', 'bead': (CX, CY), 'bead_r': BEAD_R, 'rim': RIM, 'hole_r': za_to_r(Z_HOLE), 'deck_r': za_to_r(Z_CB), 'v1': V1}
+    if not V1:
+        info['mouth'] = dir_px(math.degrees(math.atan(math.hypot(*MOUTH_XY) / H_DECK)), 78.2)
+        info['mouth_top'] = dir_px(math.degrees(math.atan((math.hypot(*MOUTH_XY) + R_MOUTH) / H_DECK)), 78.2)
     SKY = sky_layer(); print('sky %.1fs' % (time.time() - t0), flush=True)
-    info.update(draw_raised(SKY)); print('raised %.1fs' % (time.time() - t0), flush=True)
-    p2, p7 = draw_threads(SKY); info['star2'], info['star7'] = p2, p7
+    if V1:
+        info.update(draw_raised(SKY)); print('raised %.1fs' % (time.time() - t0), flush=True)
+        p2, p7 = draw_threads(SKY); info['star2'], info['star7'] = p2, p7
+    else:   # r28: the standing leaf is in front of #07 (as in the previz): threads and stars first, the raised leaf over them
+        p2, p7 = draw_threads(SKY); info['star2'], info['star7'] = p2, p7
+        info.update(draw_raised(SKY)); print('raised %.1fs' % (time.time() - t0), flush=True)
     info['moon'] = dir_px(MOON[0], MOON[1])
     window_pass(SKY); del SKY
     info['campfire'] = camp_glint()
@@ -677,6 +763,8 @@ EA, EB = 280.0, 301.0                 # the duck's 「呆萌」 round eye seen f
 LANT_OFF = (0.24 * EA, -0.50 * EB)    # the highlight in the sprite sits upper-left (-0.24, -0.50); from inside it is mirrored -> upper-right
 A2, A7 = 160.0, 98.0                  # where #02 / #07 come in from (screen polar deg); camera has rolled since F9
 R7 = 352.0
+if not V1:
+    A7, R7 = 107.0, 421.0             # r28: the previz at 61.4 s (#07 60 % reeled in; #02 already hangs at 160 deg)
 
 def zoom_blur(a, k=10, step=0.012):
     acc = np.zeros_like(a)
@@ -705,7 +793,7 @@ def nebula():
     wm = sstep(-0.1, 0.9, cw) * sstep(640, 1060, r)
     del cw
     col = col * (1 - 0.7 * wm[..., None]) + L((205, 182, 238)) * (0.24 * wm)[..., None]
-    col = zoom_blur(col, 10, 0.013)
+    col = zoom_blur(col, 10, 0.013) if V1 else zoom_blur(col, 20, 0.0065)   # r28: same length, smoother (no stepping in the wisps)
     del X, Y, r, wm
     return col
 
@@ -717,15 +805,16 @@ def star_streaks():
     palette = np.array([L((235, 230, 255)), L((185, 200, 255)), L((225, 190, 255)), L((255, 220, 190))])
     ci = rng.choice(4, n, p=[0.45, 0.25, 0.22, 0.08])
     pts, amps, cols = [], [], []
+    kl, ka = (1.0, 1.0) if V1 else (1.5, 3.0)     # r28: longer, brighter streaks (the previz's 2600 near stars at 61.4 s)
     for i in range(n):
-        k = rng.uniform(0.06, 0.12)
+        k = rng.uniform(0.06, 0.12) * kl
         ln = r[i] * k
         m = max(1, int(ln / 1.4))
         ux, uy = (x[i] - CX) / max(r[i], 1), (y[i] - CY) / max(r[i], 1)
         for j in range(m):
             t_ = j / m
             pts.append((x[i] - ux * ln * (1 - t_), y[i] - uy * ln * (1 - t_)))
-            amps.append(amp[i] / m * (0.4 + 0.6 * t_) * 2.2 * min(1, 6 / m + 0.5)); cols.append(palette[ci[i]])
+            amps.append(amp[i] / m * (0.4 + 0.6 * t_) * 2.2 * ka * min(1, 6 / m + 0.5)); cols.append(palette[ci[i]])
     lay = splat_layer(pts, amps, cols, 0.8)
     return lay
 
@@ -789,7 +878,7 @@ def amber_bead(x, y, rr):
 
 def build_stars():
     global img
-    info = {'which': 'stars', 'bead': (CX, CY), 'bead_r': BEAD_R, 'eye': (CX, CY, EA, EB)}
+    info = {'which': 'stars', 'bead': (CX, CY), 'bead_r': BEAD_R, 'eye': (CX, CY, EA, EB), 'v1': V1}
     img = nebula(); print('nebula %.1fs' % (time.time() - t0), flush=True)
     img += star_streaks(); print('stars %.1fs' % (time.time() - t0), flush=True)
     info['lantern'] = draw_eye_window()
@@ -808,8 +897,9 @@ def build_stars():
         cv2.line(tail, (int(q0[0] * S * 16), int(q0[1] * S * 16)), (int(q1[0] * S * 16), int(q1[1] * S * 16)), float(0.8 * (1 - t_) ** 1.8), max(1, int((11 - 9 * t_) * S)), cv2.LINE_AA, 4)
     # #02: already reeled in, a small amber bead hanging off the answer bead
     u2 = (math.cos(math.radians(A2)), -math.sin(math.radians(A2)))
-    R2B = 15.0
-    p2 = (CX + u2[0] * (BEAD_R + 22 + R2B), CY + u2[1] * (BEAD_R + 22 + R2B))
+    R2B, D2 = 15.0, BEAD_R + 22 + 15.0
+    if not V1: R2B, D2 = 20.0, 110.0      # r28: the previz's amber bead (0.035 gu by the 0.1505 gu answer bead), touching it
+    p2 = (CX + u2[0] * D2, CY + u2[1] * D2)
     a_sum += gold_line(img, (CX + u2[0] * BEAD_R * 0.95, CY + u2[1] * BEAD_R * 0.95), (p2[0] - u2[0] * R2B, p2[1] - u2[1] * R2B), 2.0, gold)
     for i in range(n):
         t_ = i / n

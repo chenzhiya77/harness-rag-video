@@ -98,6 +98,8 @@ export class Seg8World {
   lantern = new THREE.Group();
   lantLight: THREE.PointLight;
   threads: THREE.Mesh[] = [];
+  /** r28: the return (world28.ts) draws its own threads from the answer bead from 58.0 s on */
+  threadsOff = false;
   airOnly: THREE.Object3D[] = [];
   padM0: Float32Array; // the pads' instance matrices as 26–40 s draws them
   padLayer: Uint8Array; // per pad: layer that keeps the draw order (a later pad stays above every earlier pad it overlaps)
@@ -241,11 +243,17 @@ export class Seg8World {
         uSkyH: {value: dv('#2A3868')}, uSkyT: {value: dv('#050817')}, uGlow: {value: dv('#9FB4E8')}, uRim: {value: dv('#5C7AB0')},
         uTir: {value: dv('#103E4C')}, uMoonC: {value: dv('#EEF3FF')}, uGold: {value: dv('#FFD27A')},
         uWat: {value: WAT}, uWatD: {value: WATD}, uMu: {value: mu},
+        // r28: the cloud base and its well mouth over the pond, seen through the window (world28.ts turns it on from 58.0 s)
+        uDeck: {value: 0}, uHC: {value: new THREE.Vector3()}, uRH: {value: 1}, uRO: {value: 2}, uDeckC: {value: dv('#5E6390')},
+        uDeckG: {value: dv('#3C8C98')}, uMouthC: {value: dv('#8A55D0')},
+        // r28: the ring the answer bead throws when it breaks the surface (x, z, seconds since the breach, on)
+        uBreach: {value: new THREE.Vector4()},
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `
         uniform vec3 uMoonUW, uStar0, uStar1, uSkyH, uSkyT, uGlow, uRim, uTir, uMoonC, uGold;
         uniform float uStarA, uSnell, uNeff, uMoonD;
+        uniform float uDeck, uRH, uRO; uniform vec3 uHC, uDeckC, uDeckG, uMouthC; uniform vec4 uBreach;
         ${BODY}
         varying vec3 vW;
         void main() {
@@ -260,9 +268,30 @@ export class Seg8World {
             sky += uGlow * (0.55 * exp(-m / 7.0) + 0.18 * exp(-m / 22.0));
             float s0 = angd(D, uStar0), s1 = angd(D, uStar1);
             sky += uGold * uStarA * (exp(-s0 / 0.5) + exp(-s1 / 0.5) + 0.3 * (exp(-s0 / 2.5) + exp(-s1 / 2.5)));
+            if (uDeck > 0.0) {
+              // refract out (n = uNeff), carry the ray from this point of the surface up to the cloud base
+              float sa = clamp(uNeff * sin(radians(th)), 0.0, 0.9999);
+              vec2 hz = D.xz / max(length(D.xz), 1e-6);
+              vec3 A = vec3(hz.x * sa, sqrt(1.0 - sa * sa), hz.y * sa);
+              vec3 P = vec3(vW.x, 0.0, vW.z) + A * ((uHC.y - 0.0) / max(A.y, 1e-3));
+              float rr = length(P.xz - uHC.xz);
+              float deck = (1.0 - smoothstep(uRO * 0.8, uRO, rr)) * smoothstep(uRH * 0.97, uRH * 1.03, rr);
+              float gl = exp(-pow(length(P.xz) / (uRO * 0.55), 2.0));
+              vec3 dc = uDeckC * (0.55 + 0.45 * gl) + uDeckG * 0.6 * gl;
+              float mouth = 1.0 - smoothstep(uRH * 0.97, uRH * 1.03, rr);
+              vec3 mc = uMouthC * (0.7 + 0.5 * (1.0 - rr / uRH));
+              sky = mix(sky, dc, deck * uDeck);
+              sky = mix(sky, mc, mouth * uDeck);
+            }
             float q = (uSnell - th) / 2.2;
             sky += uRim * 0.9 * exp(-q * q);
             surf = mix(uTir, sky, win);
+          }
+          if (uBreach.w > 0.0) {
+            float rb = length(vW.xz - uBreach.xy), R = (0.25 + 3.2 * uBreach.z) / uMu, wd = (0.08 + 0.6 * uBreach.z) / uMu;
+            float ring = exp(-pow((rb - R) / wd, 2.0)) * (1.0 - smoothstep(0.1, 0.45, uBreach.z));
+            float core = exp(-pow(rb / (0.3 / uMu), 2.0)) * (1.0 - smoothstep(0.0, 0.2, uBreach.z));
+            surf += vec3(0.85, 0.95, 1.0) * (0.65 * ring + 0.45 * core);
           }
           vec3 col = mix(waterBody(D), surf, exp(-L * uMu / 9.0));
           col = mix(col, uMoonC, win * (1.0 - smoothstep(uMoonD * 0.42 - 0.06, uMoonD * 0.42 + 0.06, m)));
@@ -668,7 +697,9 @@ export class Seg8World {
     return out.length ? out.join(' + ') : '—';
   }
 
-  frame(t: number, i: number, cam: number[], birdDist: number): FrameInfo {
+  /** pass: r28 -- looking straight up through the surface the dome port's level waterline does not apply; the return picks the pass
+   *  by which side of the surface the lens is on (the crossing itself is covered by the crown, an overlay in Ch2Previz.tsx) */
+  frame(t: number, i: number, cam: number[], birdDist: number, pass?: 'air' | 'water'): FrameInfo {
     const w = this.w, D = w.D, S8 = D.seg8!, C = w.camera, mu = this.mu;
     this.active = true;
     const k8 = this.row8(i), L8 = S8.leaf[k8], bird = D.bird[i];
@@ -766,7 +797,7 @@ export class Seg8World {
     const gT = clamp((t - 56.0) / 1.2), upv = new THREE.Vector3(0, 1, 0);
     S8.threads.forEach((th, k) => {
       const m = this.threads[k];
-      m.visible = gT > 0;
+      m.visible = gT > 0 && !this.threadsOff;
       if (!m.visible) return;
       const A = v3(th, 0), B = A.clone().lerp(v3(th, 3), 0.25 + 0.75 * gT), d = B.clone().sub(A), len = d.length();
       m.quaternion.setFromUnitVectors(upv, d.normalize());
@@ -780,7 +811,8 @@ export class Seg8World {
     const pitch = Math.asin(clamp(fwd.y, -1, 1));
     const tv = Math.tan((C.fov * Math.PI) / 360);
     let yLine = ym >= 0 ? -2 : 2; // NDC y of the waterline; water is below it
-    if (Math.abs(ym) < RHO) {
+    if (pass) yLine = pass === 'air' ? -2 : 2;
+    else if (Math.abs(ym) < RHO) {
       const dE = Math.asin(-ym / RHO) - pitch;
       yLine = dE >= 1.5 ? 2 : dE <= -1.5 ? -2 : Math.tan(dE) / tv;
     }

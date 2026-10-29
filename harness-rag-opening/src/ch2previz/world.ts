@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import {Seg8World} from './world8';
 import {SkyWorld} from './world1';
 import type {SkyData, SkyInfo} from './world1';
+import {ReturnWorld} from './world28';
+import type {RetData, RetInfo} from './world28';
 
 type Row = number[];
 /** v6 · 40–58 s rows from m8 (u; leaf [x, y, z, θ], lant [x, y, z, on] at 60 Hz from seg8.t0) */
@@ -27,6 +29,8 @@ export interface FrameInfo {
   split?: number | null;
   /** v8 · 6–26 s (world1.ts): screen positions and readouts of the nebula section */
   sky?: SkyInfo;
+  /** r28 · 57–62.2 s (world28.ts): the next window, the bead */
+  ret?: RetInfo;
 }
 export interface PrevizData {
   m_per_u: number; t0: number; t1: number; fps_samples: number;
@@ -214,9 +218,10 @@ export class World {
   dotTex: THREE.Texture;
   s8: Seg8World | null = null;
   s1: SkyWorld | null = null;
+  ret: ReturnWorld | null = null;
 
   constructor(canvas: HTMLCanvasElement, D: PrevizData, heights: Float32Array, wet: Uint8Array, W: number, H: number,
-              sky?: {D: SkyData; galaxy: ArrayBuffer; cloud: Float32Array}) {
+              sky?: {D: SkyData; galaxy: ArrayBuffer; cloud: Float32Array}, ret?: RetData) {
     this.D = D;
     this.W = W;
     this.H = H;
@@ -448,6 +453,7 @@ export class World {
         uFogDensity: {value: 0},
         uKindA: {value: new THREE.Vector3(1, 1, 1)},
         uStreak: {value: 1},
+        uTint: {value: new THREE.Vector3(1, 1, 1)}, // r28: the return tints the iris clouds by the well mouth's light (1 = as before)
       },
       vertexShader: /* glsl */ `
         attribute vec3 iPos; attribute vec2 iSize; attribute vec4 iCol; attribute float iKind;
@@ -468,13 +474,13 @@ export class World {
           vCol = vec4(iCol.rgb, iCol.a * ka * nearFade);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uTex; uniform sampler2D uBank; uniform vec3 uFogColor;
+        uniform sampler2D uTex; uniform sampler2D uBank; uniform vec3 uFogColor; uniform vec3 uTint;
         varying vec2 vUv; varying vec4 vCol; varying float vFog; varying float vKind;
         void main() {
           bool bank = vKind < 0.5;
           float a = (bank ? texture2D(uBank, vUv).a : texture2D(uTex, vUv).a) * vCol.a;
           if (a < 0.004) discard;
-          vec3 col = vCol.rgb * (bank ? mix(0.5, 1.22, smoothstep(0.2, 0.95, vUv.y)) : 1.0);
+          vec3 col = vCol.rgb * (bank ? mix(0.5, 1.22, smoothstep(0.2, 0.95, vUv.y)) : 1.0) * uTint;
           gl_FragColor = vec4(mix(col, uFogColor, vFog), a);
           #include <colorspace_fragment>
         }`,
@@ -490,6 +496,8 @@ export class World {
     if (D.seg8) this.s8 = new Seg8World(this);
     // ---- v8: 6–26 s (星云段) is its own scene and camera (galaxy units), drawn with the same renderer
     if (sky) this.s1 = new SkyWorld(r, sky.D, sky.galaxy, sky.cloud, W, H);
+    // ---- r28: 57–62.2 s (回程) adds to both scenes; everything it adds is hidden before 58.0 s
+    if (ret && this.s1 && this.s8) this.ret = new ReturnWorld(this, this.s1, ret);
   }
 
   sample(t: number) {
@@ -499,9 +507,15 @@ export class World {
   }
 
   render(t: number): FrameInfo {
+    if (this.ret) {
+      this.ret.prep(t);
+      if (t >= this.ret.tCut) return this.ret.skyFrame(t);
+    }
     if (this.s1 && t < this.s1.t1) return this.s1.frame(t);
     const D = this.D;
-    const {cam, bird, i} = this.sample(t);
+    const smp = this.sample(t);
+    const {bird, i} = smp;
+    const cam = this.ret?.camRow(t) ?? smp.cam; // r28: 57.0–58.0 re-shaped, then the return's own camera
     const K = D.keys;
     const inCloud = t < K.TC;
     // ---- camera
@@ -609,7 +623,12 @@ export class World {
     P.needsUpdate = Z.needsUpdate = Co.needsUpdate = Ki.needsUpdate = true;
 
     if (this.s8) {
-      if (t >= this.s8.t0) return this.s8.frame(t, i, cam, dB * D.m_per_u);
+      if (t >= this.s8.t0) {
+        const pass = this.ret?.earthPost(t);
+        const fi = this.s8.frame(t, i, cam, dB * D.m_per_u, pass);
+        if (this.ret && t > D.t1 - 1) fi.ret = this.ret.info(t);
+        return fi;
+      }
       this.s8.reset();
     }
     this.renderer.render(S, C);
