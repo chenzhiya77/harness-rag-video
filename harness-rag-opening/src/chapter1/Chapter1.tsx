@@ -130,7 +130,7 @@ const Portal: React.FC<{t: number}> = ({t}) => {
 };
 
 // ---------------------------------------------------------------- lens finish (same as the opening's night look, no fade-up)
-const Finish: React.FC<{frame: number}> = ({frame}) => {
+const Finish: React.FC<{frame: number; grainIdx: number}> = ({frame, grainIdx}) => {
   const r = rng(frame * 7 + 3);
   const gx = Math.floor(r() * 256);
   const gy = Math.floor(r() * 256);
@@ -139,7 +139,7 @@ const Finish: React.FC<{frame: number}> = ({frame}) => {
       <AbsoluteFill style={{background: 'radial-gradient(ellipse 75% 70% at 50% 46%, rgba(0,0,0,0) 56%, rgba(2,4,20,0.58) 100%)'}} />
       <AbsoluteFill style={{overflow: 'hidden'}}>
         {[0, 1, 2].flatMap((ix) =>
-          [0, 1, 2].map((iy) => <Img key={`${ix}${iy}`} src={staticFile(`grain${frame % 4}.png`)} style={{position: 'absolute', left: ix * 960 - gx, top: iy * 540 - gy, width: 960, height: 540}} />),
+          [0, 1, 2].map((iy) => <Img key={`${ix}${iy}`} src={staticFile(`grain${grainIdx % 4}.png`)} style={{position: 'absolute', left: ix * 960 - gx, top: iy * 540 - gy, width: 960, height: 540}} />),
         )}
       </AbsoluteFill>
     </AbsoluteFill>
@@ -161,7 +161,7 @@ export const Chapter1: React.FC = () => {
       {on('finale') ? <Finale t={t} /> : null}
       {on('hud') && show('hud') ? <Hud t={t} /> : null}
       {show('world') ? <Portal t={t} /> : null}
-      {on('finish') && show('finish') ? <Finish frame={frame} /> : null}
+      {on('finish') && show('finish') ? <Finish frame={frame} grainIdx={Math.round(t * 30)} /> : null}
       {on('audio') && show('audio') && !mute ? <Audio src={staticFile('sfx_ch1.wav')} /> : null}
     </AbsoluteFill>
   );

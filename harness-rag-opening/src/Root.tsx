@@ -21,6 +21,8 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="OpeningDesert" component={DesertOpening} durationInFrames={DURATION_FRAMES} fps={FPS} width={W} height={H} />
     {/* 第一章 · 入库流程（粗分镜） */}
     <Composition id="Chapter1" component={Chapter1} durationInFrames={Math.round(CH1.dur * FPS_CH)} fps={FPS_CH} width={W} height={H} />
+    {/* 第一章 · 交付用 60 fps（和开场同帧率，拼片不用转帧）：代码全按时间算，换 fps 即可 */}
+    <Composition id="Chapter1x60" component={Chapter1} durationInFrames={Math.round(CH1.dur * 60)} fps={60} width={W} height={H} />
     {/* 第二章 · 3D 粗模预演 26–40 s（白模：镜头路径 + 节奏） */}
     <Composition id="Ch2Previz" component={Ch2Previz} durationInFrames={Math.round((PREVIZ_T1 - PREVIZ_T0) * 30)} fps={30} width={W} height={H} defaultProps={{hud: true}} />
     {/* 第二章 · 崖顶篝火 2.5D（0–6 s、62.2–68 s；帧号 = 章节时间 × 30，中间是 3D 段） */}
