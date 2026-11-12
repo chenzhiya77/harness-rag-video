@@ -6,7 +6,7 @@
  *    （每颗是一个倒过来的小像）。水下那套和回程那套都用它，换镜头那两帧一样
  * 数据 public/ch2final/breach.json（final30_breach.py export）。
  */
-import {GL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, sstep, target} from './glu';
+import {GL, GRAIN_GLSL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, sstep, target} from './glu';
 
 export interface BreachData {
   TBR: number; TEAR: number[][]; SCAL: number[][]; JETS: number[][]; XDROPS: number[][]; CROWN: number[]; WASH_N: number[][]; WASH_N2: number[][]; DROPS: number[][];
@@ -109,7 +109,7 @@ void main() {
 // the wet lens: the water sheet over the display image
 const WASH_FS = HEAD + `
 uniform sampler2D uSrc; uniform float uRc; uniform vec4 uWN[6]; uniform vec4 uWN2[5]; uniform float uGrain, uSeed;
-float h21(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }   // (post.ts's grain)
+${GRAIN_GLSL}
 void main() {
   vec3 disp = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0).rgb;
   float X = gl_FragCoord.x, Y = uRes.y - gl_FragCoord.y;
@@ -127,10 +127,7 @@ void main() {
   float gq = rp / 0.40, g = exp(-(gq * gq)), hq = rp / 0.85, halo = exp(-(hq * hq)) * 0.12 * (1.0 - g);
   col = col * (1.0 - 0.8 * g) + vec3(255.0, 214.0, 150.0) / 255.0 * (0.8 * g) + vec3(255.0, 200.0, 140.0) / 255.0 * halo;
   vec3 outc = disp * (1.0 - al) + col * al;
-  if (uGrain > 0.0) {
-    float u1 = max(h21(gl_FragCoord.xy + uSeed * 17.31 + 7.0), 1e-6), u2 = h21(gl_FragCoord.yx * 1.37 + uSeed * 9.13 + 3.0);
-    outc += sqrt(-2.0 * log(u1)) * cos(6.283185307 * u2) * uGrain * (0.5 + 0.5 * outc) * al;
-  }
+  if (uGrain > 0.0) outc += grainZ(gl_FragCoord.xy, uSeed, 1u) * uGrain * (0.5 + 0.5 * outc) * al;   // its own layer over the frame's grain (salt 1u); r30 续 30: uint hash
   o = vec4(outc, 1.0);
 }`;
 // ... and the drops on the lens, each an upside-down little image of what is behind it (sampled from the washed image)

@@ -17,7 +17,7 @@
  * 前景尘埃（小星点，按 σ 分组撒点模糊）、环 7.85–8.15 s 显出来、10.24 s 钻石环的星芒；数据 public/ch2final/open/
  */
 import {
-  GL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, hexlin, imageTexture, program, sstep, target,
+  GL, GRAIN_GLSL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, hexlin, imageTexture, program, sstep, target,
 } from './glu';
 import {HitData, HitRow, HitUI} from './hitui';
 import {Fall, FallData} from './fall';
@@ -431,7 +431,7 @@ uniform vec3 uTop, uBot, uWhiteC;
 uniform float uH, uW, uGrain, uSeed, uVig, uBloomK, uWhite;
 out vec4 o;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
-float h21(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+${GRAIN_GLSL}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 hdr = texelFetch(uHdr, p, 0).rgb + uBloomK * texelFetch(uAcc, p, 0).rgb;      // core.bloom: hdr + strength · acc
@@ -442,9 +442,8 @@ void main() {
   disp = 1.0 - (1.0 - disp) * (1.0 - bg);
   float rr = pow((col - uW * 0.5) / (uW * 0.5), 2.0) * 0.6 + pow((row - uH * 0.5) / (uH * 0.5), 2.0) * 0.4;
   disp *= 1.0 - uVig * pow(clamp(rr, 0.0, 1.5), 1.3);
-  if (uGrain > 0.0) {   // N(0, grain) per pixel, the same on all three channels (its own noise, not numpy's)
-    float u1 = max(h21(gl_FragCoord.xy + uSeed * 17.31), 1e-6), u2 = h21(gl_FragCoord.yx * 1.37 + uSeed * 9.13);
-    float z = sqrt(-2.0 * log(u1)) * cos(6.283185307 * u2);
+  if (uGrain > 0.0) {   // N(0, grain) per pixel, the same on all three channels (its own noise, not numpy's; r30 续 30: uint hash, glu.GRAIN_GLSL)
+    float z = grainZ(gl_FragCoord.xy, uSeed, 0u);
     disp += z * uGrain * (0.6 + 0.4 * disp);
   }
   disp = clamp(disp, 0.0, 1.0);

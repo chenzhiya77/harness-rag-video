@@ -111,3 +111,16 @@ export const hexlin = (h: string): [number, number, number] => {
 
 /** OpenCV GaussianBlur 对浮点图的核半径：ksize = round(8σ + 1) | 1 */
 export const cvRadius = (sig: number) => ((Math.round(sig * 8 + 1) | 1) - 1) / 2;
+
+/** 成片的颗粒（第 30 轮续 30）：grainZ(像素, seed, salt) 是每个像素、每帧一个 N(0, 1)——Box–Muller 取两个 24 位的均匀数，哈希是整数的 PCG
+ *  （Jarzynski & Olano 2020；和 fall.ts、pondair.ts 的 pcg 同一个，改名 gpcg 免得同一个着色器里重定义）。以前每个着色器各抄一份
+ *  h21 = fract(p · 443.897)，p = 像素 + seed · 17.31 到 2 万上下，float32 里小数位全没了，每帧的颗粒是几种值排成的网格纹。
+ *  salt 把叠在一起的两层分开：整帧的收尾用 0u，湿镜头在上面再加的一层用 1u */
+export const GRAIN_GLSL = `
+uint gpcg(uint v) { v = v * 747796405u + 2891336453u; uint w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u; return (w >> 22u) ^ w; }
+float grainZ(vec2 fc, float seed, uint salt) {
+  uint h = gpcg(uint(fc.x) + gpcg(uint(fc.y) + gpcg(uint(seed) * 2u + salt))), h2 = gpcg(h);
+  float u1 = (float(h >> 8u) + 1.0) * (1.0 / 16777216.0), u2 = float(h2 >> 8u) * (1.0 / 16777216.0);
+  return sqrt(-2.0 * log(u1)) * cos(6.283185307 * u2);
+}
+`;

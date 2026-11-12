@@ -4,7 +4,7 @@
  * 水下 = finish(bloom(hdr, 0.30) × 1.05, 底色黑、暗角 0.30、颗粒 0.010)。荷塘（续 9）：泛光加的那份乘 (1 − 0.92 att)（att = 鸟的覆盖率模糊）。
  * 正俯视（续 11，F7 的收尾 final30_top.post_f7）：泛光的档位和权重可换、阈值（先减 thresh 再泛光）、收尾后的 S 曲线（np.interp）、画到目标里（交叉淡化用）。
  */
-import {GL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, target} from './glu';
+import {GL, GRAIN_GLSL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, target} from './glu';
 
 const BLOOM = [[1.3, 0.3], [4.0, 0.16], [12.0, 0.09], [36.0, 0.06], [100.0, 0.04]];
 const BLUR_FS = `#version 300 es
@@ -58,7 +58,7 @@ float scurve(float x) {                                   // np.interp(x, uSx, u
   for (int i = 0; i < 5; i++) if (x <= uSx[i + 1]) return uSy[i] + (x - uSx[i]) * (uSy[i + 1] - uSy[i]) / (uSx[i + 1] - uSx[i]);
   return uSy[5];
 }
-float h21(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+${GRAIN_GLSL}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   float hold = uAttOn == 1 ? 1.0 - 0.92 * texelFetch(uAtt, p, 0).r : 1.0;     // the pond: the bloom held back on the bird (final30_pond.ref)
@@ -71,8 +71,8 @@ void main() {
   float rr = pow((col - uW * 0.5) / (uW * 0.5), 2.0) * 0.6 + pow((row - uH * 0.5) / (uH * 0.5), 2.0) * 0.4;
   disp *= 1.0 - uVig * pow(clamp(rr, 0.0, 1.5), 1.3);
   if (uGrain > 0.0) {
-    float u1 = max(h21(gl_FragCoord.xy + uSeed * 17.31), 1e-6), u2 = h21(gl_FragCoord.yx * 1.37 + uSeed * 9.13);
-    disp += sqrt(-2.0 * log(u1)) * cos(6.283185307 * u2) * uGrain * (0.6 + 0.4 * disp);
+    float z = grainZ(gl_FragCoord.xy, uSeed, 0u);     // r30 续 30: uint hash (glu.GRAIN_GLSL); the old fract() hash made a lattice
+    disp += z * uGrain * (0.6 + 0.4 * disp);
   }
   disp = clamp(disp, 0.0, 1.0);
   if (uSCOn == 1) disp = vec3(scurve(disp.r), scurve(disp.g), scurve(disp.b));

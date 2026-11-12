@@ -10,7 +10,7 @@
  * 续 21（回程 B ②）：59.3–60.6 s 出水以后的天（ch2_concept/final30_retb.py：F9 的天做成 3D——云底、井口、喉部、口里的星云、夜空和星；
  * 珠、金丝、两颗星同回程 C），数据 public/ch2final/ret/retb.json + f9t + bead0_c（final30_retb.py export）。
  */
-import {GL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, sstep, target} from './glu';
+import {GL, GRAIN_GLSL, Prog, Target, VS_FULL, bindTarget, clear, cvRadius, program, sstep, target} from './glu';
 import {qBasis, slerp, nrm} from './cloudframe';
 import {Breach} from './breach';
 
@@ -294,7 +294,7 @@ void main() { o = uW * texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }`;
 // return24.finish, step 2: img + resize(bl + em * 0.6) (cv2 INTER_LINEAR x2), x / (1 + 0.2x), gamma, vignette, grain; the fade
 const FINAL_FS = HEAD + `
 uniform sampler2D uImg, uEm, uBl; uniform float uGrain, uSeed, uFade; uniform vec3 uDark;
-float h21(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+${GRAIN_GLSL}
 vec3 half6(ivec2 q) { return timg(uBl, q).rgb + timg(uEm, q).rgb * 0.6; }
 void tap(float f, int n, out int a, out int b, out float w) { float s0 = floor(f); w = f - s0; a = int(s0); b = a + 1;
   if (a < 0) { a = 0; b = 0; w = 0.0; } if (a >= n - 1) { a = n - 1; b = n - 1; w = 0.0; } }
@@ -309,10 +309,7 @@ void main() {
   float cx = (float(p.x) - uRes.x * 0.5) / (uRes.x * 0.5), cy = (float(p.y) - uRes.y * 0.5) / (uRes.y * 0.5);
   float rr = cx * cx * 0.55 + cy * cy * 0.45;
   disp = disp * (1.0 - 0.22 * pow(clamp(rr, 0.0, 1.6), 1.4));
-  if (uGrain > 0.0) {
-    float u1 = max(h21(gl_FragCoord.xy + uSeed * 17.31), 1e-6), u2 = h21(gl_FragCoord.yx * 1.37 + uSeed * 9.13);
-    disp += sqrt(-2.0 * log(u1)) * cos(6.283185307 * u2) * uGrain * (0.5 + 0.5 * disp);
-  }
+  if (uGrain > 0.0) disp += grainZ(gl_FragCoord.xy, uSeed, 0u) * uGrain * (0.5 + 0.5 * disp);   // r30 续 30: uint hash (glu.GRAIN_GLSL)
   disp = disp * (1.0 - uFade) + uDark * uFade;
   o = vec4(clamp(disp, 0.0, 1.0), 1.0);
 }`;

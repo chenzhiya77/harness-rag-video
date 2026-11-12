@@ -589,6 +589,7 @@
   - 做法：每段先用 Python 照关键帧的画法、沿预演的镜头渲出任意时刻的标准答案（`ch2_concept/final30_*.py`），再在 Remotion 里直接写 WebGL2（`src/ch2final/`，RGBA32F 浮点目标；画面是一遍遍撒点、步进、合成，没用 three.js 的场景树），和标准答案逐像素对上：不带颗粒平均差 0.00–0.05 级（水下 0.10–0.14 级），p99 1 级。60 fps、180° 快门（1/120 s）：3D 的段每帧 8 个子帧，星云段的星按快门拉成光迹。本机一帧 0.3–1.2 s
   - 判据：每个关键帧时刻，成片那一帧和关键帧比三调（各差 ≤ 3 个百分点）、中位 L*（≤ 2）、彩度（≤ 2）；没有关键帧的时刻和 Python 标准答案比
   - 翠鸟和鱼：3D 模型（照 `bird.py`、`fish9.py` 的画放样，翅膀、鳍能动）+ 关键帧的着色（`final30_chars.py` / `chars.ts`）；26.45–27.2 s 字迹缠成鸟，49.95–50.25 s 鱼从头往尾成形
+  - 颗粒：每个像素、每帧一个 N(0, 0.010–0.012)，三个通道一样，随亮度调制（照各段 Python 收尾的写法）；哈希是整数的 PCG（`glu.ts` 的 `GRAIN_GLSL`，续 30 换的，原来那个在大坐标上丢精度、每帧是网格纹）。和标准答案逐像素比时关掉颗粒
 
   | 时间（s） | 段 | 画法照 | 标准答案 / GPU | 关键帧时刻（三调差，百分点） |
   |---|---|---|---|---|
@@ -1002,7 +1003,8 @@
   - 水下：镜头路线水平 1.7 m 以内的 9 根茎清掉；马灯 0.245 m；读页的灯光放在镜头到马灯那条线上
   - 回程：分 A（水下上浮到破水）、B（破水、天上、白）、C（收星、进瞳孔）；60.6–61.0 s 用回程 C 的画法；过荷塘照预演
   - 拼整章：`Ch2Camp` 冻住的第一章按时间取帧（60 fps 下原来定格到第一章 32 s）
-- **产出：** 成片 `Ch2Final`、整章 `Chapter2`（§9，图 `docs/img/r30_c29_chapter.jpg`）；Python `ch2_concept/final30_*.py`；GPU `harness-rag-opening/src/ch2final/`；数据 `public/ch2final/`；核对合成 `Ch2Chars` / `Ch2CharsTurn` / `Ch2Under` / `Ch2Pond` / `Ch2Top` / `Ch2Cloud` / `Ch2Well`；`scripts/stills.mjs` 的 `TIMEOUT`；`Ch2Bookend` 的 `useCh1Last()`；临时声音的剪枝时间。每一步的记录见 [ch2_progress.md](ch2_progress.md) 第 30 轮（图 `docs/img/r30_*.jpg`）。
+  - 颗粒：各段收尾的哈希换成整数 PCG（续 30；原来每帧是网格纹、平均偏亮，不带颗粒的画面不变）
+- **产出：** 成片 `Ch2Final`、整章 `Chapter2`（§9，图 `docs/img/r30_c29_chapter.jpg`；颗粒 `docs/img/r30_c30_grain.jpg`）；Python `ch2_concept/final30_*.py`；GPU `harness-rag-opening/src/ch2final/`；数据 `public/ch2final/`；核对合成 `Ch2Chars` / `Ch2CharsTurn` / `Ch2Under` / `Ch2Pond` / `Ch2Top` / `Ch2Cloud` / `Ch2Well`；`scripts/stills.mjs` 的 `TIMEOUT`；`Ch2Bookend` 的 `useCh1Last()`；临时声音的剪枝时间；颗粒的整数哈希 `GRAIN_GLSL`（`glu.ts`）。每一步的记录见 [ch2_progress.md](ch2_progress.md) 第 30 轮（图 `docs/img/r30_*.jpg`）。
 
 ## 11. 待定与下一步
 
@@ -1042,7 +1044,8 @@
 - [ ] 可选：莲根殿堂做成左右望不到头的长廊。
 - [x] 6–62.2 s 的成片：`Ch2Final`（第 30 轮，§9）。每段 Python 标准答案 + GPU 逐像素对上，关键帧时刻都核过；和 `Ch2Camp` 拼成整章 60 fps 的 `Chapter2`，整段渲过一遍，交接处不跳。
 - [ ] 关键帧时刻超了判据的两处：49.5 s 对 F8w 整帧三调差 4.2（上半的构图照预演，水下半边 1.4，过）；59.2 s 对 F9 3.3。
-- [ ] 成片的颗粒（`src/ch2final/post.ts`）：哈希在大坐标上丢精度，每帧是一张网格纹（频谱峰是平均的约 320 倍），整片都这样（续 19 查到，没改）。要改就换整数哈希（PCG），整片的颗粒都会变。
+- [x] 成片的颗粒：各段收尾（`post.ts`、`nebula.ts`、`retframe.ts`、`breach.ts`）各抄一份的哈希在大坐标上丢精度，每帧是一张网格纹、平均还偏亮（续 19 查到）。续 30 换成整数的 PCG（`glu.ts` 的 `GRAIN_GLSL`，四处共用）：频谱和 numpy 的白噪声一样平、峰度 3、强度照旧；原来每帧平均最多偏亮 1.9 级（随 seed 变），seed 绕回 0 的四帧（22.62、33.23、49.85、55.85 s）亮度跳 1–1.8 级，现在都没了；不带颗粒的画面逐像素不变（第 30 轮续 30，图 `docs/img/r30_c30_grain.jpg`）。
+- [ ] 交付视频里的颗粒：`render.mjs` 的 H.264（CRF 19）把白噪声的颗粒大多压掉，视频里只留下静帧颗粒的 2–19 %，整章都这样（`Ch2Camp` 原来就是 2–3 %；续 30 量的）。要在视频里留下来得降 CRF 或用 x264 的 grain 调校，文件会大。
 - [ ] 60 fps 的首尾定格和 F0 / F12 不是逐像素一样：第一章的颗粒按帧号摆位置（`Chapter1.tsx` 的 `Finish`），3838 和 1919 摆得不一样，平均差 4.3 级、亮度一样。要一样得改第一章（`Chapter1x60` 跟着变）。
 
 ## 12. 文件位置

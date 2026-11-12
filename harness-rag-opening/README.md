@@ -291,7 +291,7 @@ npm run sfx:ch2                                                                 
 | 59.27–60.6 | 回程 B：破水、穿过水面的湿镜头、出水以后的天、云井口 | `breach.ts`、`retframe.ts` | `final30_breach.py`、`final30_retb.py` |
 | 60.6–62.2 | 回程 C：白、冲出云海、收星、进瞳孔 | `retframe.ts` | `final30_ret.py` |
 
-翠鸟和鱼是 `chars.ts` / `final30_chars.py`，各段共用；泛光和收尾在 `post.ts`，小工具在 `glu.ts`。核对合成 `Ch2Chars`、`Ch2CharsTurn`、`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well` 出逐段的图，和标准答案比（命令见第一段）。
+翠鸟和鱼是 `chars.ts` / `final30_chars.py`，各段共用；泛光和收尾在 `post.ts`，小工具在 `glu.ts`（各段收尾共用的颗粒 `GRAIN_GLSL` 也在这里：整数 PCG，第 30 轮续 30 换的）。核对合成 `Ch2Chars`、`Ch2CharsTurn`、`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well` 出逐段的图，和标准答案比（命令见第一段）。
 
 - **数据：** `public/ch2final/`。json、PNG 入库（约 10 MB）；大的 `.bin.gz` 和 `galaxy.bin`（约 280 MB）不入库（`.gitignore`）。新克隆的仓库先导一遍（第一段命令里 `final30_*.py` 那几行，合计十几分钟），有先后的几处：星云先 `python final30_nebula.py expo`（曝光表 `out30/neb_expo.json`，不入库，约 5 分钟）再 `export`；云海先 `bake` 再 `export`；水下 `final30_under.py export` → `export_shade` → `final30_breach.py export && final30_under.py export_rows`
 - **整章 `Chapter2`**（`src/ch2final/Chapter2.tsx`）：60 fps、4080 帧，帧号 = 章节时间 × 60（第一章交付版 `Chapter1x60` 也是 60 fps）。拼法照 `Ch2Animatic`（第 11 节）：0–6 s、62.2–68 s 挂 `Ch2Camp`（`hang` 开、HUD 关，`Ch1Mute` 静掉冻住的第一章），6–62.2 s 用 `<Sequence from={360}>` 套 `Ch2Final`，同一时刻只挂一条；字幕、临时声音照 animatic，没有时间码。props：`subs`、`grain`、`audio`（默认开）。两处接缝都在那片暗蓝里（#07061A），`Ch2Final` 6.0–6.3 s 从这片平的暗蓝过渡到关键帧的底
