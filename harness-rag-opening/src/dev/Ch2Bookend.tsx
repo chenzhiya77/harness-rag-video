@@ -1,7 +1,8 @@
 import React from 'react';
-import {AbsoluteFill, Freeze} from 'remotion';
+import {AbsoluteFill, Freeze, useVideoConfig} from 'remotion';
 import {Chapter1} from '../chapter1/Chapter1';
 import {CAMP, FinaleTitle} from '../chapter1/Finale';
+import {FPS_CH} from '../chapter1/model';
 
 /**
  * 开发用：第二章的首尾宽景（ch2_design §4），定格第一章第 1919 帧（63.97 s）。
@@ -17,6 +18,10 @@ export const BOOKEND = {
   ember: {x: CAMP.x, y: CAMP.y - 40},
 };
 export const END_TITLE = {main: '问题沉下去，答案浮上来。', sub: 'CHAPTER 02 · 检索流程'};
+
+/** 第一章末帧（第 1919 帧，63.97 s）在当前合成帧率下的帧号：Chapter1 按 frame / fps 算时间，30 fps 的合成（本合成、Ch2Camp、
+ *  Ch2Animatic）是 1919，和以前一样；60 fps 的整章 Chapter2（第 30 轮）是 3838，不然定格到的是第一章 32 s 那一刻 */
+export const useCh1Last = () => Math.round((1919 / FPS_CH) * useVideoConfig().fps);
 
 const AmberStar: React.FC<{x: number; y: number; k: number}> = ({x, y, k}) => (
   <g>
@@ -65,13 +70,16 @@ export const EndGlow: React.FC<{stars?: number; door?: number; ember?: number}> 
   );
 };
 
-export const Ch2Bookend: React.FC<{end?: boolean}> = ({end = false}) => (
-  <AbsoluteFill>
-    <FinaleTitle.Provider value={end ? END_TITLE : undefined}>
-      <Freeze frame={1919}>
-        <Chapter1 />
-      </Freeze>
-    </FinaleTitle.Provider>
-    {end ? <EndGlow /> : null}
-  </AbsoluteFill>
-);
+export const Ch2Bookend: React.FC<{end?: boolean}> = ({end = false}) => {
+  const last = useCh1Last();
+  return (
+    <AbsoluteFill>
+      <FinaleTitle.Provider value={end ? END_TITLE : undefined}>
+        <Freeze frame={last}>
+          <Chapter1 />
+        </Freeze>
+      </FinaleTitle.Provider>
+      {end ? <EndGlow /> : null}
+    </AbsoluteFill>
+  );
+};

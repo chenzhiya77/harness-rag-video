@@ -6,9 +6,9 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz（6–62.2 s 3D 粗模）、第二章 0–6 s / 62.2–68 s 的 2.5D 篝火段 `Ch2Camp`、第二章整章 animatic `Ch2Animatic`（0–68 s，带临时声音）。详见其中的 README |
+| `harness-rag-opening/` | Remotion 工程：开场（暮光原野 / 夜·大漠）、第一章「入库流程」v2（末帧崖顶加了篝火，第二章首尾接它）、第二章 previz（6–62.2 s 3D 粗模）、第二章 0–6 s / 62.2–68 s 的 2.5D 篝火段 `Ch2Camp`、第二章整章 animatic `Ch2Animatic`（0–68 s，带临时声音）、第二章 6–62.2 s 的成片 `Ch2Final`（WebGL2，60 fps）和整章成片 `Chapter2`（0–68 s，60 fps）。详见其中的 README |
 | `harness-rag-opening/concept/ch2/out/` | 第二章「一问到底」概念帧，只放当前版（F0、F0b、F1 – F7（F1 是第 26 轮照预演机位重出的，F7 是第 25 轮按河湾重出的 `ch2_F7_bend`），以及 F8m、F8w v12、F8a / F8b v9、F8r，F9 – F12（F9 / F10 是第 28 轮照预演机位重出的）；带标注版 + `_clean` 干净版；6–26 s 镜头曲线 `ch2_F1_curve.svg`，40–58 s 镜头曲线 / 机位布局 `ch2_F8_curve.svg`、`ch2_F8_layout.svg`。F8m、F8w v12 和这三张是 SVG 里包一张 JPEG，因为经 GitHub 连接只能推文本）；旧版在 `old/`，里面有说明 |
-| `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成） |
+| `ch2_concept/` | 第二章概念帧的 Python 渲染脚本（numpy / OpenCV / Pillow，自写光追与合成）；成片每段的 Python 标准答案 `final30_*.py`（第 30 轮） |
 | `docs/` | 设计文档；`docs/img/` 是文档里用到的对比图和反馈草图 |
 
 ## 文档
@@ -29,6 +29,8 @@ npm run sfx:ch1 && npm run sfx:desert                              # 重新生�
 npm run sfx:ch2                                                    # 第二章临时声音 public/sfx_ch2.wav（scripts/events_ch2.ts 导出节拍 → scripts/sfx_ch2.py 合成）；Windows 没有 python3 就分两步：npx tsx scripts/events_ch2.ts，再 python scripts/sfx_ch2.py
 COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4      # 第二章整章 animatic（0–68 s、2040 帧，帧号 = 章节时间 × 30；带临时声音、时间码、字幕；默认 GL=angle，本机约 3 分钟）；PROPS='{"tc":false}' 去掉时间码，'{"hud":true}' 带两条合成的开发 HUD，'{"hang":false,"silk":false}' 是两条合成原来的样子；RANGE=1572-1626 只渲 52.4–54.2 s（render.mjs 也认 PROPS）
 GL=angle FRAMES=90,1587,1944 COMP=Ch2Animatic node scripts/stills.mjs out/anim   # 整章单帧：帧号 = t × 30（90 = F0b，1587 = 52.9 s，1944 = F11）
+COMP=Chapter2 node scripts/render.mjs out/ch2_chapter2_60fps.mp4   # 第二章整章成片（0–68 s、60 fps、4080 帧，帧号 = 章节时间 × 60；6–62.2 s 是成片 Ch2Final，首尾是 Ch2Camp；带临时声音、字幕、颗粒；默认 GL=angle，本机约 21 分钟）；要先导 public/ch2final/ 的数据（约 280 MB 不入库，见 harness-rag-opening/README 第 12 节）；PROPS='{"subs":false}' 去掉字幕，'{"audio":false}' 不带声音，RANGE= 只渲一段
+TIMEOUT=240000 GL=angle FRAMES=660,2838,3888 COMP=Chapter2 node scripts/stills.mjs out/ch2   # 整章成片单帧：帧号 = t × 60（660 = F1，2838 = F8m 47.3 s，3888 = F11）；Ch2Final 加载要 30 s 以上，给 TIMEOUT
 COMP=Ch2Previz node scripts/render.mjs out/ch2_previz.mp4   # 第二章 previz（6–62.2 s 3D 粗模预演，1686 帧）；没有 GPU 时加 GL=swangle（逐像素核对也要用它），SCALE=0.5 出半尺寸，CONC=2 并行，RANGE=0-750 只渲 6–31 s，RANGE=1560-1685 只渲 58–62.2 s 回程
 FRAMES=1020,1239 COMP=Ch2Previz node scripts/stills.mjs out/stills   # 单帧：帧号 = (t − 6) × 30（59.2 s = F9 是 1596，61.4 s = F10 是 1662）；PROPS='{"hud":false,"flash":false}' 去掉 HUD 和 26.0 s 的白闪（回程的挂水、白、暗蓝是画面内容，不受影响），FMT=png，SCALE；PROPS='{"warm":53}' 先渲 53 s 再渲这一帧（检查 40–58 s 有没有把场景还原）；PROPS='{"silk":true}' 加殿堂里的银丝（第 29 轮，animatic 里默认开）
 python3 ../ch2_concept/previz_export.py                      # 重新导出 previz 数据（public/ch2previz/：机位、鸟、地形、叶子；40–58 s 来自 m8.py），约 15 s
@@ -108,4 +110,5 @@ PROPS='{"parts":["land"]}' COMP=Ch1Parts FRAMES=0 SCALE=1 FMT=png GL=angle node 
 
 - `harness-rag-opening/out/`、`ch2_concept/out*/` 里的成片和中间渲染（只保留 `ch2_*` 交付图）
 - 缓存 `*.npy` / `*.npz` / `*.pkl`（首次运行时自动重建）
+- `harness-rag-opening/public/ch2final/` 里大的 `.bin.gz` 和 `galaxy.bin`（第二章成片的数据，约 280 MB；`ch2_concept/final30_*.py` 重导，见 harness-rag-opening/README 第 12 节）
 - `node_modules`

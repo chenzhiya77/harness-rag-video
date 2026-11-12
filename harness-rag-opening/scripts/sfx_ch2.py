@@ -431,9 +431,9 @@ for j in range(3):
     add(bell(note([81, 84, 86][j]), 1.4, 0.5, 0.8), 38.3 + 0.12 * j, 0.022, -0.5 + 0.5 * j)
 add(bell(note(89), 2.4, 1.0, 1.1), 38.9, 0.03, 0.35)
 add(band(noise(1.2), 4000, 11000) * env(1.2, 0.02, 0.35), 38.9, 0.015, 0.35)
-add(bell(note(91), 1.4, 0.5, 0.5), 39.5, 0.012, 0.6)
+add(bell(note(91), 1.4, 0.5, 0.5), 39.2, 0.012, 0.6)        # two hops (伊吾): r30 续 11 39.5 -> 39.2
 for j, n in enumerate([84, 81]):
-    add(band(bell(note(n), 0.5, 0.12, 0.6), 200, 3000), 40.6 + 0.16 * j, 0.03, -0.6 + 0.3 * j)
+    add(band(bell(note(n), 0.5, 0.12, 0.6), 200, 3000), 39.4 + 0.16 * j, 0.03, -0.6 + 0.3 * j)   # pruned: r30 续 11 40.6 -> 39.4 (F7 = 40.0 s shows them pruned)
 # 43.6–45 s the camera swings down round 「玄奘」 as the bird turns; 45–45.7 s the stem bends and springs back
 add_dyn(whoosh(1.4, lo=(150, 350), hi=(800, 2200), peak=0.5), T('TS0', K8), 0.035, pan_ramp(int(1.4 * SR), 0.4, -0.2))
 d = T('TL', K8) - T('TP0', K8)

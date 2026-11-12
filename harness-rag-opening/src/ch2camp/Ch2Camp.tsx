@@ -14,7 +14,7 @@ import {AbsoluteFill, Freeze, continueRender, delayRender, staticFile, useCurren
 import {Chapter1} from '../chapter1/Chapter1';
 import {FinaleTitle} from '../chapter1/Finale';
 import {Ch1Only, Ch1Part} from '../chapter1/layers';
-import {BOOKEND, Ch2Bookend, END_TITLE, EndGlow} from '../dev/Ch2Bookend';
+import {BOOKEND, Ch2Bookend, END_TITLE, EndGlow, useCh1Last} from '../dev/Ch2Bookend';
 import {CampGL, FrameParams, LayerDraw, Motion} from './gl';
 import {T_KEY, amberGain, fireFlicker, keyOf, lampFlicker, lampJump, motionParams, sparksAt} from './motion';
 import {Question} from './question';
@@ -28,12 +28,13 @@ type Xf = {s: number; tx: number; ty: number} | null;
 
 /** one part of chapter 1's last frame, moved as a billboard */
 const Ch1Layer: React.FC<{parts: Ch1Part[]; xf?: Xf; opacity?: number}> = ({parts, xf, opacity = 1}) => {
+  const last = useCh1Last();
   if (xf === null || opacity <= 0.002) return null;
   const tr = xf ? `matrix(${xf.s.toFixed(6)}, 0, 0, ${xf.s.toFixed(6)}, ${xf.tx.toFixed(3)}, ${xf.ty.toFixed(3)})` : undefined;
   return (
     <AbsoluteFill style={{transformOrigin: '0 0', transform: tr, opacity: opacity < 0.999 ? opacity : undefined}}>
       <Ch1Only.Provider value={new Set(parts)}>
-        <Freeze frame={1919}>
+        <Freeze frame={last}>
           <Chapter1 />
         </Freeze>
       </Ch1Only.Provider>
@@ -126,6 +127,7 @@ const staticLayers = (L: Record<string, LayerDraw>) => {
 /** 66.6–68 s: chapter 1's last frame with the closing title fading in and the end's lights (a dissolve from the frame without the title
  *  over the full Ch2Bookend frame, so once the title is in this is exactly Ch2Bookend end=true) */
 const BookendIn: React.FC<{t: number}> = ({t}) => {
+  const last = useCh1Last();
   const title = sstep(BACK1, BACK1 + 0.6, t);
   // 九层楼的门暖一下 once the tower is home (the door is chapter 1's, it doesn't move from here on)
   const door = sstep(BACK1, BACK1 + 0.4, t);
@@ -133,13 +135,13 @@ const BookendIn: React.FC<{t: number}> = ({t}) => {
   return (
     <AbsoluteFill>
       <FinaleTitle.Provider value={END_TITLE}>
-        <Freeze frame={1919}>
+        <Freeze frame={last}>
           <Chapter1 />
         </Freeze>
       </FinaleTitle.Provider>
       <AbsoluteFill style={{opacity: 1 - title}}>
         <Ch1Only.Provider value={new Set<Ch1Part>(['bg', 'sky', 'land', 'world', 'fore', 'cliff', 'tower', 'camp', 'ridge', 'motes', 'hud', 'finish', 'audio'])}>
-          <Freeze frame={1919}>
+          <Freeze frame={last}>
             <Chapter1 />
           </Freeze>
         </Ch1Only.Provider>
@@ -183,6 +185,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
+  const ch1Last = useCh1Last();     // r30: chapter 1's last frame at this composition's rate (1919 at 30 fps, 3838 in the 60 fps Chapter2)
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<CampGL | null>(null);
   const qRef = useRef<Question | null>(null);
@@ -266,7 +269,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
     <AbsoluteFill style={{background: '#000'}}>
       <canvas ref={canvasRef} width={W} height={H} style={{position: 'absolute', width: '100%', height: '100%', visibility: glOn ? 'visible' : 'hidden'}} />
       {hold ? (
-        <Freeze frame={1919}>
+        <Freeze frame={ch1Last}>
           <Chapter1 />
         </Freeze>
       ) : null}

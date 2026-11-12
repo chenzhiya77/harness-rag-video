@@ -1,0 +1,156 @@
+/**
+ * 第二章成片 6–62.2 s（第 30 轮起）：照关键帧的画法在 GPU 上渲，运动用预演那一份；60 fps，帧号 = (t − 6) × 60。
+ * 第 30 轮（续）只做了样片 11.0–16.5 s（F1 → F2，星云段的俯冲穿旋臂）：nebula.ts，数据 public/ch2final/（ch2_concept/final30_nebula.py export）。
+ *   第 30 轮（续 25）接到 19.5 s（F2 → F3：出 0 号臂、滑行、刹车；F3 的 #02 / #07、字纹、拖尾、散景）。
+ *   第 30 轮（续 26）接到 24.4 s（擦过 #07、命中、切片卡、读、收回、变重；F4 的画法），数据 public/ch2final/hit/，卡那一层 hitui.ts。
+ *   第 30 轮（续 27）接到 26.0 s（坠落、F5 的云海和天、撞进云顶、白闪），数据 public/ch2final/fall/，云海和天 fall.ts。
+ *   第 30 轮（续 28）从 6.0 s 起（侧看开场：字飞成环、点胀成星球、尘埃、蚀和钻石环），数据 public/ch2final/open/。
+ * 第 30 轮（续 3）水下 49.85–57 s 块面：underframe.ts（under.ts 的 G-buffer、undershade 的着色和雾、chars.ts 的鱼、post.ts 的收尾），
+ * 数据 public/ch2final/under/（ch2_concept/final30_under.py export + export_shade）。
+ * 第 30 轮（续 7）回程 C 61.0–62.2 s：retframe.ts（F10 的画法按时间铺开），数据 public/ch2final/ret/（ch2_concept/final30_ret.py export）。
+ * 第 30 轮（续 9）荷塘空中 43.6–49.5 s：pondframe.ts（pondair 的底子 + 荷花、金色轨迹、翠鸟、萤火；pondenv 每帧重建鸣沙山），
+ *   数据 public/ch2final/pond/（ch2_concept/final30_pond.py export + export_dune）。dbg 'mb1'：只渲一个子帧（和 Python 的 --sub 1 比）。
+ * 第 30 轮（续 11）荷塘正俯视 36.0–45.5 s：pondtop.ts（F7 的画法挂在世界里，44.0–45.5 s 和 pondframe 交叉淡化），数据 public/ch2final/top/（final30_top.py export）。
+ * 第 30 轮（续 14）半水半天 49.19–49.95 s：halfframe.ts（空中、水下两遍按圆顶镜头的水线拼，圆顶上的水珠）；入水的特效 dive.ts（空中那遍的水花，
+ *   水下那遍的鸟、气泡、轨迹、字迹云、鱼头先成形、提亮，到 50.6 s），数据 public/ch2final/dive/（final30_dive.py export）。
+ * 第 30 轮（续 16）云海 ① 出云俯冲 30.0–36.0 s：cloudframe.ts（F6b / F6c 的画法沿预演的镜头：烘好的地形、叶子、星图、光柱、光圈、斜光、3D 的鸟和光尾），
+ *   数据 public/ch2final/cloud/（final30_cloud.py export）。第 30 轮（续 17）33.4–35.3 s F6c 的样子往 F7 靠，35.3–36.0 s 交叉淡化进正俯视那段（pondtop.render 的 under）。
+ * 第 30 轮（续 18）云海 ③ 云井化鸟 26.0–30.0 s：wellframe.ts（F6a 的云带挂在围着光柱的柱面上、月光柱、两侧近处的井壁、字迹的金带缠成鸟、
+ *   翠鸟从嘴往尾成形和刹车举翅、尾巴掉字和火星、前景云絮，26.0–26.25 s 白闪退掉），数据 public/ch2final/well/（final30_well.py export）。
+ * 别的时间是暗底加一行字。props：grain（颗粒，默认开；和 Python 标准答案逐像素比时关掉）；dbg（水下逐层查错：'nosilt nobub nofish nosnow nolant' 里的几项不画）。
+ */
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {loadImage} from './glu';
+import {Nebula, NebData, OpenData} from './nebula';
+import {HitData} from './hitui';
+import {FallData} from './fall';
+import {UNDER_T0, UNDER_T1, UnderFrame} from './underframe';
+import {RET_T0, RET_T1, RETB_T0, RETB_T1, RetFrame} from './retframe';
+import {Breach} from './breach';
+import {POND_T0, POND_T1, PondFrame} from './pondframe';
+import {TOP_T0, TOP_T1, TopFrame} from './pondtop';
+import {Dive} from './dive';
+import {HalfFrame} from './halfframe';
+import {CLOUD_T0, CLOUD_T1, CloudFrame} from './cloudframe';
+import {WELL_T0, WELL_T1, WellFrame} from './wellframe';
+
+export const FINAL_T0 = 6.0;
+export const FINAL_T1 = 62.2;
+export const FINAL_FPS = 60;
+const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
+
+export const Ch2Final: React.FC<{grain?: boolean; dbg?: string}> = ({grain = true, dbg = ''}) => {
+  const frame = useCurrentFrame();
+  const {fps, width, height} = useVideoConfig();
+  const t = FINAL_T0 + frame / fps;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const nebRef = useRef<Nebula | null>(null);
+  const underRef = useRef<UnderFrame | null>(null);
+  const retRef = useRef<RetFrame | null>(null);
+  const pondRef = useRef<PondFrame | null>(null);
+  const topRef = useRef<TopFrame | null>(null);
+  const halfRef = useRef<HalfFrame | null>(null);
+  const cloudRef = useRef<CloudFrame | null>(null);
+  const wellRef = useRef<WellFrame | null>(null);
+  const [ready, setReady] = useState(false);
+  const [loadHandle] = useState(() => delayRender('ch2 final: load', {timeoutInMilliseconds: 120000}));
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      const [D, gb, strip, glimpse, strip2, marks, HD, sparks, ui, FD, hf, mist, glyphs, OD, oglyphs, oshadow] = await Promise.all([
+        fetch(staticFile('ch2final/neb.json')).then((r) => r.json()),
+        fetch(staticFile('ch2final/galaxy.bin')).then((r) => r.arrayBuffer()),
+        loadImage(staticFile('ch2final/ring_strip.png')),
+        loadImage(staticFile('ch2final/glimpse.png')),
+        loadImage(staticFile('ch2final/ring_strip2.png')),
+        loadImage(staticFile('ch2final/marks.png')),
+        fetch(staticFile('ch2final/hit/hit.json')).then((r) => r.json()),
+        loadImage(staticFile('ch2final/hit/sparks.png')),
+        loadImage(staticFile('ch2final/hit/ui.png')),
+        fetch(staticFile('ch2final/fall/fall.json')).then((r) => r.json()),
+        fetch(staticFile('ch2final/fall/hf.bin.gz')).then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
+        loadImage(staticFile('ch2final/fall/mist.png')),
+        loadImage(staticFile('ch2final/fall/glyphs.png')),
+        fetch(staticFile('ch2final/open/open.json')).then((r) => r.json()),
+        loadImage(staticFile('ch2final/open/glyphs.png')),
+        loadImage(staticFile('ch2final/open/shadow.png')),
+      ]);
+      if (dead) return;
+      const gl = canvasRef.current!.getContext('webgl2', {antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance'})!;
+      nebRef.current = new Nebula(gl, D as NebData, gb, strip, glimpse, strip2, marks, {D: HD as HitData, sparks, ui}, {D: FD as FallData, hf, mist, glyphs},
+        {D: OD as OpenData, glyphs: oglyphs, shadow: oshadow});
+      underRef.current = await UnderFrame.load(gl, width, height, staticFile);
+      retRef.current = await RetFrame.load(gl, width, height, staticFile);
+      const br = await Breach.load(gl, width, height, staticFile);      // r30 续 22: the breach and the crossing, shared
+      underRef.current.setBreach(br); retRef.current.breach = br;
+      pondRef.current = await PondFrame.load(gl, width, height, staticFile);
+      topRef.current = await TopFrame.load(gl, width, height, staticFile, pondRef.current);
+      const dive = await Dive.load(gl, width, height, staticFile);
+      pondRef.current.dive = dive; underRef.current.dive = dive;
+      halfRef.current = new HalfFrame(pondRef.current, underRef.current, dive);
+      cloudRef.current = await CloudFrame.load(gl, width, height, staticFile, pondRef.current.ch);
+      wellRef.current = await WellFrame.load(gl, width, height, staticFile, pondRef.current.ch);
+      setReady(true);
+      continueRender(loadHandle);
+    })().catch((e) => {
+      console.error(e);
+      throw e;
+    });
+    return () => {
+      dead = true;
+    };
+  }, []);
+  const neb = nebRef.current;
+  const inNeb = neb ? t >= (neb.D.keys.T0 ?? neb.D.keys.T_F1) - 1e-6 && (neb.D.keys.T_E ? t < neb.D.keys.T_E - 1e-6 : t <= (neb.D.keys.T_DROP ?? neb.D.keys.T_F2) + 1e-6) : false;   // r30 续 27: to 26.0 s (26.0 is the well's)
+  const half = halfRef.current, inHalf = half ? t > half.T0 - 0.002 && t < half.T1 + 0.002 : false;   // (frames 2592–2636: some sub-frame shows both)
+  const inUnder = !inHalf && t >= UNDER_T0 - 1e-6 && t <= UNDER_T1 + 1e-6;
+  const inRet = (t >= RET_T0 - 1e-6 && t <= RET_T1 + 1e-6) || (t >= RETB_T0 - 1e-6 && t < RETB_T1 - 1e-6);   // r30 续 21: + 回程 B ② (the sky after the breach)
+  const inTop = t >= TOP_T0 - 1e-6 && t < TOP_T1 - 1e-6;
+  const inPond = !inTop && !inHalf && t >= POND_T0 - 1e-6 && t <= POND_T1 + 1e-6;
+  const inCloud = t >= CLOUD_T0 - 1e-6 && t < CLOUD_T1 - 1e-6;
+  const inWell = t >= WELL_T0 - 1e-6 && t < WELL_T1 - 1e-6;
+  const cloudXF = cloudRef.current && inCloud ? cloudRef.current.xfW(t) : 0;    // r30 续 17: 35.3–36.0 s into the top-down stretch
+  useLayoutEffect(() => {
+    if (!ready || !neb) return;
+    const h = delayRender('ch2 final: frame', {timeoutInMilliseconds: 120000});
+    if (inNeb) {
+      neb.render(t, grain, frame);
+    } else if (inUnder && underRef.current) {
+      underRef.current.render(t, grain, frame, dbg);
+    } else if (inRet && retRef.current) {
+      retRef.current.render(t, grain, frame);
+    } else if (inHalf && halfRef.current) {
+      halfRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+    } else if (inWell && wellRef.current) {
+      wellRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+    } else if (inCloud && cloudRef.current && cloudXF > 0 && topRef.current) {
+      const cl = cloudRef.current, nsub = dbg.includes('mb1') ? 1 : 0, seed = Math.round(t * 60);
+      topRef.current.render(t, grain, seed, nsub, {draw: (out) => cl.render(t, grain, seed, nsub, out), w: cloudXF});
+    } else if (inCloud && cloudRef.current) {
+      cloudRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+    } else if (inTop && topRef.current) {
+      topRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+    } else if (inPond && pondRef.current) {
+      pondRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+    } else {
+      const gl = neb.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(7 / 255, 6 / 255, 26 / 255, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.finish();
+    }
+    continueRender(h);
+  }, [ready, t, grain, dbg]);
+  return (
+    <AbsoluteFill style={{background: '#07061A'}}>
+      <canvas ref={canvasRef} width={width} height={height} style={{position: 'absolute', width: '100%', height: '100%'}} />
+      {ready && !inNeb && !inUnder && !inRet && !inPond && !inTop && !inHalf && !inCloud && !inWell && (
+        <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center'}}>
+          <div style={{fontFamily: SANS, fontSize: 34, color: 'rgba(230,226,255,0.7)'}}>{`${t.toFixed(2)} s · 成片还没做到这里`}</div>
+        </AbsoluteFill>
+      )}
+    </AbsoluteFill>
+  );
+};

@@ -290,8 +290,8 @@
 - **风格：** 东方幻想 × 3D 插画。
 - **主色：** 星云紫 + 琥珀；云海月光灰蓝；荷塘墨绿 + 荷粉；水下青蓝 + 暖金。
 - **参考：** 《深海》、《大鱼海棠》、Journey → ABZÛ、《光·遇》、Powers of Ten、翠鸟入水的高速摄影、《荷塘月色》。
-- **声音：** 没有配音。问题出字配 D 小调八音盒，回答出字用同一段旋律转成 D 大调（片头骑上马时也是这样转的）。撞击前静音 6 帧；入水后声音变闷；59.2 s 破水时重新打开。整章 animatic 里配了临时声音（第 29 轮，§9）。
-- **制作：** Remotion + three.js（@remotion/three）做预演和成片；概念帧用 Python 程序化渲染（`ch2_concept/`）。最终渲染最好放到 GPU 机器上。
+- **声音：** 没有配音。问题出字配 D 小调八音盒，回答出字用同一段旋律转成 D 大调（片头骑上马时也是这样转的）。撞击前静音 6 帧；入水后声音变闷；59.2 s 破水时重新打开。整章 animatic 和整章成片 `Chapter2` 里配的是临时声音（第 29 轮，§9）。
+- **制作：** 预演用 Remotion + three.js（@remotion/three）。成片 6–62.2 s 是 `Ch2Final`：在 Remotion 里直接写 WebGL2（浮点渲染目标、子帧运动模糊、照关键帧的收尾），每段先用 Python 照关键帧的画法、沿预演的镜头渲出标准答案（`ch2_concept/final30_*.py`），GPU 逐像素对上（第 30 轮）；0–6 s、62.2–68 s 是 2.5D 篝火段 `Ch2Camp`；整章 60 fps 拼成 `Chapter2`（§9）。概念帧用 Python 程序化渲染（`ch2_concept/`）。都在本机渲（RTX 3060，整章成片约 21 分钟）。
 
 ## 8. 关键帧（当前版本）
 
@@ -507,9 +507,9 @@
 - F0、F12 都由开发合成 `Ch2Bookend` 出（`end=true` 是收尾版；`Finale.tsx` 加了可选的 `FinaleTitle` context，不传时第一章逐像素不变）。
 - `Ch2Camp` 66.6 s 起淡入收尾的字和光（`Ch2Bookend` 导出的 `END_TITLE`、`EndGlow`，默认照旧），67.2 s 起直接画 `Ch2Bookend`（`end=true`），最后一帧和 F12 逐像素一样。
 
-## 9. 预演：3D 粗模（6–62.2 s）、2.5D 篝火段（0–6 s、62.2–68 s）和整章 animatic
+## 9. 预演、2.5D 篝火段、整章 animatic 和成片
 
-粗模只用来看镜头和节奏，颜色和材质不代表成片。0–6 s、62.2–68 s 的 2.5D 篝火段 `Ch2Camp` 不是粗模，是用关键帧的层做的合成，记在本节后面；最后是两条按章节时间拼成的整章 animatic `Ch2Animatic`（第 29 轮）。
+粗模只用来看镜头和节奏，颜色和材质不代表成片。0–6 s、62.2–68 s 的 2.5D 篝火段 `Ch2Camp` 不是粗模，是用关键帧的层做的合成，记在本节后面；然后是两条按章节时间拼成的整章 animatic `Ch2Animatic`（第 29 轮）；最后是第 30 轮的成片 `Ch2Final`（6–62.2 s）和整章成片 `Chapter2`（0–68 s，60 fps）。
 
 **预演是运动与时序的准绳，不是美术标准**（第 25 轮定）：机位、叶子位置、入水点、关联跟预演；光、色、大小、饱和度、层次跟关键帧，两边再相互协调。例如 F7 的荷花位置跟预演，尺寸按关键帧放大，当第二焦点。
 
@@ -585,7 +585,41 @@
 
   ![临时声音：整条的响度和频谱，放大问题、撞前静音、水下变闷、回答](img/r29_sound.jpg)
 
-预演视频没有放进仓库，可以按 README 里的命令重新生成（`COMP=Ch2Previz`，没有 GPU 时加 `GL=swangle`；`COMP=Ch2Camp` 要 `GL=angle`，第一章那几层和第一章同一个后端才逐像素一样；整章 `COMP=Ch2Animatic`，`GL=angle`）。
+- **成片 `Ch2Final`（第 30 轮，6–62.2 s）：** 一条 60 fps、3372 帧的合成，帧号 = (t − 6) × 60。运动和时序是预演那一份（m15 / m8 / m28 导出的数据、`world*.ts` 里的编排），光、色、大小、层次照关键帧（第 25 轮的判据）。
+  - 做法：每段先用 Python 照关键帧的画法、沿预演的镜头渲出任意时刻的标准答案（`ch2_concept/final30_*.py`），再在 Remotion 里直接写 WebGL2（`src/ch2final/`，RGBA32F 浮点目标；画面是一遍遍撒点、步进、合成，没用 three.js 的场景树），和标准答案逐像素对上：不带颗粒平均差 0.00–0.05 级（水下 0.10–0.14 级），p99 1 级。60 fps、180° 快门（1/120 s）：3D 的段每帧 8 个子帧，星云段的星按快门拉成光迹。本机一帧 0.3–1.2 s
+  - 判据：每个关键帧时刻，成片那一帧和关键帧比三调（各差 ≤ 3 个百分点）、中位 L*（≤ 2）、彩度（≤ 2）；没有关键帧的时刻和 Python 标准答案比
+  - 翠鸟和鱼：3D 模型（照 `bird.py`、`fish9.py` 的画放样，翅膀、鳍能动）+ 关键帧的着色（`final30_chars.py` / `chars.ts`）；26.45–27.2 s 字迹缠成鸟，49.95–50.25 s 鱼从头往尾成形
+
+  | 时间（s） | 段 | 画法照 | 标准答案 / GPU | 关键帧时刻（三调差，百分点） |
+  |---|---|---|---|---|
+  | 6.0–11.0 | 星云 · 侧看开场：字飞成问题环、点胀成星球、尘埃、蚀和钻石环 | F1；字照 `Ch2Camp` | `final30_open.py` / `nebula.ts` | 没有关键帧；6.0 s 和 `Ch2Camp` 最后一帧同是一整片 #07061A |
+  | 11.0–19.5 | 星云 · 俯冲穿旋臂、出旋臂、滑行、刹车 | F1 → F2 → F3 | `final30_nebula.py` / `nebula.ts` | F1 0.3、F2 0.3、F3 0.3 |
+  | 19.5–24.4 | 星云 · 擦过 #07、命中、切片卡、读、收回 | F3 → F4 | `final30_hit.py` / `nebula.ts`、`hitui.ts` | F4 0.0 |
+  | 24.4–26.0 | 星云 · 坠落、F5 的云海和天、撞进云顶、白 | F5 | `final30_fall.py` / `fall.ts` | F5 0.1 |
+  | 26.0–30.0 | 云井化鸟；29.6–30.11 s 收翅往下甩，换镜头藏在一团云里 | F6a（云带画在围着光柱的柱面上） | `final30_well.py` / `wellframe.ts` | F6a 1.2 |
+  | 30.0–36.0 | 出云俯冲；33.4–35.3 s 往 F7 靠，35.3–36.0 s 交叉淡化 | F6b / F6c | `final30_cloud.py` / `cloudframe.ts` | F6b 0.1、F6c 0.4 |
+  | 36.0–45.5 | 荷塘正俯视，蔓延按临时声音的节拍；44.0–45.5 s 交叉淡化进空中 | F7 | `final30_top.py` / `pondtop.ts` | F7 0.9 |
+  | 45.5–49.19 | 荷塘空中：转身、压弯回弹、一弧掠月、俯冲 | F8m（立叶林、粉荷补进水面，全片一份） | `final30_pond.py`、`final30_surf.py` / `pondenv.ts`、`pondair.ts`、`pondframe.ts` | F8m 0.9 |
+  | 49.19–49.95 | 半水半天、入水（水花、鸟化鱼，特效延到 50.6 s） | F8w | `final30_half.py`、`final30_dive.py` / `halfframe.ts`、`dive.ts` | F8w 4.2（上半照预演的构图；水下半边 1.4） |
+  | 49.95–59.27 | 水下：入殿、显影、读、牵丝；57.0 s 起上浮到破水（回程 A） | F8a / F8r / F8b，F9 | `final30_under.py` / `under*.ts` | F8a 1.8、F8r 0.9、F8b 1.9、F9 3.3 |
+  | 59.27–60.6 | 回程 B：破水、穿过水面的湿镜头、出水以后的天、云井口、喉部 | F9 的天做成 3D | `final30_breach.py`、`final30_retb.py` / `breach.ts`、`retframe.ts` | 59.35 s 云底 L* 33.7 / F9 33.4 |
+  | 60.6–62.2 | 回程 C：白、冲出云海、收星、圆窗、进瞳孔 | F10 | `final30_ret.py` / `retframe.ts` | F10 1.0 |
+
+  - 为了动起来，和关键帧的做法不一样的（标准答案、成片一起改，关键帧时刻照样过）：星系的深度分层用固定的对数边界（关键帧按分位数切，镜头一动边界就跳）、曝光用平滑过的表、前景星和擦肩星放进 3D、近星的抽稀改成渐隐；关键帧里照着镜头撒的东西（萤火、轨迹上掉的字、浮游点）放进世界里
+  - 位置跟预演、所以和关键帧不一样的：F5 的云团和流星、F6a 的鸟、F8w 的上半、殿堂的布局（藕和茎照预演，朝向、签条照关键帧）、银丝往右出画；出水以后一路仰着，立叶、粉荷进不了画（续 20 定的）
+  - 数据在 `harness-rag-opening/public/ch2final/`：json、PNG 入库（约 10 MB）；大的 `.bin.gz` 和 `galaxy.bin`（约 280 MB）不入库，`final30_*.py export` 重导（命令见 `harness-rag-opening/README.md` 第 12 节）
+  - 每段的对比图和数字见 [ch2_progress.md](ch2_progress.md) 第 30 轮（`docs/img/r30_*.jpg`）
+
+- **整章成片 `Chapter2`（第 30 轮，0–68 s）：** 60 fps、4080 帧，帧号 = 章节时间 × 60（第一章交付版 `Chapter1x60` 也是 60 fps）。
+  - 拼法照 `Ch2Animatic`：0–6 s、62.2–68 s 挂 `Ch2Camp`（`hang` 开、HUD 关，`Ch1Mute` 静掉冻住的第一章），6–62.2 s 用 `<Sequence from={360}>` 套 `Ch2Final`，同一时刻只挂一条；字幕（`Ch2Camp` 里的两句 + 6–62.2 s 的九句）、临时声音照 animatic；没有时间码、开发 HUD。props：`subs`、`grain`、`audio`（默认开）
+  - 6.0 s：`Ch2Camp` 最后两帧是一整片 #07061A，成片 6.0–6.3 s 从这片平的暗蓝过渡到关键帧的渐变底（不然切过去下半会亮到 (15, 13, 42)）；62.13–62.2 s 成片也是这片暗蓝
+  - 改了 `Ch2Camp` 一处：冻住的第一章原来写死第 1919 帧，第一章按 frame / fps 算时间，60 fps 下定格到的是第一章 32 s（「归一」那一步）——0–0.15 s、66.6–68 s 整帧是错的，0.15–1.0 s 和退回宽景时崖壁、九层楼、营地那几层也没了。改成按时间取帧（`src/dev/Ch2Bookend.tsx` 的 `useCh1Last()`）：30 fps 还是 1919，`Ch2Camp`、`Ch2Animatic`、`Ch2Bookend` 不变；60 fps 是 3838。第一章的颗粒按帧号摆位置，所以 60 fps 的首尾定格和 F0 / F12 颗粒错开（平均差 4.3 级，亮度一样）
+  - 核对（整段渲完逐帧读回来，量和前一帧的平均差）：十处交接里，6.0、30.0、59.27、62.2 s 平均差 0.00–2.77 级（藏在整片的暗蓝、云、湿镜头里）；36.0、45.5、49.19、49.95 s 4.0–11.8 级，和前后几帧的变化差不多（前后中位数 4.3–10.3 级，49.95 s 9.6 对 7.1 最多）；26.0、60.6 s 在白里。6–62.2 s 每帧中位 4.6 级。比前后突出的只有设计里的几下：20.0 s 撞上、25.93–26.0 s 和 60.55–60.6 s 的白、30.07 s 从云里撕开、59.27 / 59.32 s 湿镜头盖上和揭开、62.3 s 起出瞳孔。音轨和 `sfx_ch2.wav` 相关 0.9998
+  - 渲染：本机 `GL=angle` 约 21 分钟（4080 帧），H.264 约 230 MB；音轨同 animatic，比画面晚 43 ms
+
+  ![整章成片 Chapter2：每 2 秒一帧、逐帧变化、十处交接、60 fps 下定格第一章的修正](img/r30_c29_chapter.jpg)
+
+预演和成片的视频都没有放进仓库，可以按 README 里的命令重新生成（`COMP=Ch2Previz`，没有 GPU 时加 `GL=swangle`；`COMP=Ch2Camp` 要 `GL=angle`，第一章那几层和第一章同一个后端才逐像素一样；整章 `COMP=Ch2Animatic`，`GL=angle`；整章成片 `COMP=Chapter2`，`GL=angle`，要先导 `public/ch2final/` 的数据）。
 
 ## 10. 反馈与修改记录
 
@@ -955,6 +989,21 @@
   - 36–44 s 的荷塘蔓延白模里没有动画，那几下声音按节拍表暂排
 - **产出：** `Ch2Animatic`（§9）；`Ch2Camp` 的 `hang`、`Ch2Previz` 的 `silk`、第一章的 `Ch1Mute`、`render.mjs` 的 `PROPS`（都默认不起作用）；临时声音 `scripts/events_ch2.ts` + `sfx_ch2.py` → `public/sfx_ch2.wav`；§4 的 62.2–65.2 s 那行改成 ①② 挂着出来。每一步的记录见 [ch2_progress.md](ch2_progress.md)（图 `docs/img/r29_*.jpg`）。
 
+### 第 30 轮 · 成片 `Ch2Final`（6–62.2 s）和整章 `Chapter2`
+
+- **反馈：** 新会话接手（main 467e2c0）。用户看了整章 animatic，问「成片效果和关键帧一致吗」：0–6 s、62.2–68 s 的 `Ch2Camp` 一致，6–62.2 s 还是白模，成片怎么渲还没定。盘点了每张关键帧的画法、本机渲一帧要多久（Python 沿预演逐帧单遍约 26 h / 30 fps）、本机 GPU 能做到什么（RTX 3060，WebGL2 浮点全有），按段比了几种做法，列了 6 条待定（`docs/img/r30_plan.jpg`），用户回「All as recommended」。
+- **决定：** GPU 为主、Python 出标准答案；翠鸟和鱼做 3D 模型、照关键帧着色；位置照预演、画法照关键帧（荷塘补立叶林，殿堂照关键帧打扮）；成片 60 fps、180° 快门；判据是关键帧时刻三调 ≤ 3 个百分点、L* ≤ 2、彩度 ≤ 2，另抽 Python 标准答案帧；先做底子和样片 11.0–16.5 s，再按 水下 → 回程 → 荷塘 → 云海 → 星云其余 做。成片另起一个合成 `Ch2Final`，`Ch2Previz` 留着当运动的准绳；关键帧的脚本不改。
+- **做法：** 每段先盘点、出 Python 块面，列要定的几处，用户定了再分步：Python 标准答案 → GPU 逐像素对上 → 关键帧时刻核对 → 视频；最后拼进整章，整段渲一遍看接缝。
+- **中途定的、改的：**
+  - 星云：深度分层用固定的对数边界，曝光用平滑过的表，前景星、擦肩星放进 3D，近星的抽稀改成渐隐（一刀切时每帧几百颗亮星一下全亮、一下全灭）；F5 用 F5 那条星河（24.4–25.0 s 云海显出来时换）；6–11 s 没有关键帧，照块面画（F1 的画法、`Ch2Camp` 的字、尘埃、钻石环加一颗星芒）
+  - 翠鸟和鱼：身形照 `bird.py` 的侧面轮廓，俯视看得到收起的翅膀，26.6–27.6 s 刹车上举，鱼摆尾
+  - 云海：26–29.6 s 原定 2.5D，盘点后改成把 F6a 的云带画在围着光柱的几圈柱面上（跟着预演的镜头转、往下掉）；光圈照 F6b 分两层；33.4–35.3 s 往 F7 靠、35.3–36.0 s 交叉淡化（36.0 s 两边中位 L* 原来差 62 点）；30.0 s 的换镜头藏在一团云里
+  - 荷塘：粉荷放 r25（叶心外 1.7 m），玄奘叶站着时平、弹走后斜，立叶林 30 %，俯冲航道上的 6 片浮叶挪开，一份水面贯穿空中和水下；正俯视的剪枝提前到 39.2 / 39.4 s（F7 = 40.0 s 是剪完的样子，临时声音跟着改），44.0–45.5 s 交叉淡化进空中，莫贺延碛的花加进共用水面；半水半天照预演 49.19–49.95 s，鸟化鱼延到 50.3 s
+  - 水下：镜头路线水平 1.7 m 以内的 9 根茎清掉；马灯 0.245 m；读页的灯光放在镜头到马灯那条线上
+  - 回程：分 A（水下上浮到破水）、B（破水、天上、白）、C（收星、进瞳孔）；60.6–61.0 s 用回程 C 的画法；过荷塘照预演
+  - 拼整章：`Ch2Camp` 冻住的第一章按时间取帧（60 fps 下原来定格到第一章 32 s）
+- **产出：** 成片 `Ch2Final`、整章 `Chapter2`（§9，图 `docs/img/r30_c29_chapter.jpg`）；Python `ch2_concept/final30_*.py`；GPU `harness-rag-opening/src/ch2final/`；数据 `public/ch2final/`；核对合成 `Ch2Chars` / `Ch2CharsTurn` / `Ch2Under` / `Ch2Pond` / `Ch2Top` / `Ch2Cloud` / `Ch2Well`；`scripts/stills.mjs` 的 `TIMEOUT`；`Ch2Bookend` 的 `useCh1Last()`；临时声音的剪枝时间。每一步的记录见 [ch2_progress.md](ch2_progress.md) 第 30 轮（图 `docs/img/r30_*.jpg`）。
+
 ## 11. 待定与下一步
 
 - [x] 40–58 s 灰模预演：F7 → 弹射 → 入水 → F8a → F8b，和 26–40 s 拼起来连着看（v6，见 §9）。
@@ -978,19 +1027,23 @@
 - [x] F8w / F8m 的粉荷跟 F7 放大一档：挪到离叶心 1.7 m 的叶沿外、放大 ×1.6，两帧都全露出（第 25 轮，F8w v12，§8）。
 - [x] F0b / F11 崖顶营地重做环境：视平线以下的沙海、窄崖顶后沿、烽燧链、崖沿缺口、光池和长影、风、营地道具；拆成 13 层，出了 3 秒视差测试（第 25 轮续四，§6.5、§8）。
 - [x] 6–26 s 的预演：开场侧看（成形、蚀）、一整个俯冲穿旋臂、刹车命中 #02 / 擦过 #07、坠落入云（第 26 轮，§9 v8）。0–6 s 是 2.5D 篝火段，归下面的 `Ch2Camp`。
-- [ ] 星云段的光色：白模里支臂偏淡（镜头离它 4.5 gu，靠运动读出来），蚀的「钻石环」在预演里只是一个小光点——正式画面在关键帧的光色上给旋臂加亮、做钻石环。
+- [x] 星云段的光色：成片 `Ch2Final` 照关键帧的画法渲星系（第 30 轮，§9）；钻石环做成银心从星球边上出来时的一颗星芒（10.24 s）。
 - [x] 0–6 s、62.2–68 s 的 2.5D 篝火段：`Ch2Camp`（第 27 轮，§9）。升过崖沿、营地自己的动作、问题逐字飞、推进右眼、出瞳孔、回答气泡、退回宽景都有了；3.0 s = F0b，64.8 s = F11，首尾和 F0 / F12 逐像素一样。
 - [x] 58–62.2 s 的 3D 回程（上浮 → 破水 → 过荷塘 → 穿云 → 收星 → 出瞳孔）：预演 v9（第 28 轮，§9），最后落进预演开头的暗蓝，接 `Ch2Camp`；F9 / F10 照预演机位重出（§8）。
 - [x] 整章 animatic（0–68 s）：`Ch2Animatic`（第 29 轮，§9）。`Ch2Camp` 和 `Ch2Previz` 按章节时间拼起来，6–62.2 s 用关键帧的字幕，左上角时间码，配了临时声音（问题的 D 小调八音盒、回答转 D 大调、入水变闷、撞前静音、两次白）；每一秒都有画面，不用概念帧补。
 - [x] `Ch2Camp` 62.25–63.8 s 珠上没挂 ①②：补了「挂着出来、再落到句尾」（`Ch2Camp` 的 `hang`，animatic 里开；第 29 轮，§4、§9）。
 - [ ] 银丝的方向：预演里往右出画（「莫贺延碛」那节藕在镜头右后方），F8r / F8b 是关键帧自己摆的殿堂，往左上方。要不要照预演重出 F8r / F8b（像第 28 轮重出 F9 / F10）。
-- [ ] 正式的声音：现在的是临时声音（`sfx_ch2.py`）。36–44 s 荷塘蔓延的那几下声音按节拍表暂排，白模里还没有动画对着；视频里的音轨比画面晚 43 ms（AAC 编码垫的采样）。
+- [ ] 正式的声音：现在的是临时声音（`sfx_ch2.py`），`Ch2Animatic`、`Chapter2` 都用它。36–44 s 荷塘蔓延成片里照这几下声音的时间做了动画（第 30 轮把剪枝提前到 39.2 / 39.4 s，声音跟着改）；视频里的音轨比画面晚 43 ms（AAC 编码垫的采样）。
 - [ ] 第一章音轨最后 0.9 s 淡出到 0（单独成片时用的）：两章连起来时去掉，第二章开头的篝火和 D 的和弦接着它。
 - [ ] 第一章用软件渲染（`GL=swangle`）时同一帧会有几种结果（像是 SVG 滤镜），逐像素核对第一章和 `Ch2Camp` 的首尾宽景要按「重渲几遍里有没有一样的」判。
-- [ ] 回程的光色：预演里水、云、星云还是白模的亮度和颜色；粉荷、金色莲蓬只在 F9 里有，预演里没有。
+- [x] 回程的光色：成片里照 F9 / F10（第 30 轮，§9）；粉荷（带金色莲蓬）和立叶林补进了全片共用的水面（`final30_surf.py`）。
 - [ ] `Ch2Camp` 里节拍表还没做到的：3.2 s 小黄鸭抬头接住、「思考中」光标呼吸。
 - [ ] 待定：F0b / F11 左下 y 900 那道暖光 / 失焦的硬横边（第 25 轮就有，第 27 轮做动作时看到，亮度差约 9 级）。改的话要重渲两张关键帧和层。
 - [ ] 可选：莲根殿堂做成左右望不到头的长廊。
+- [x] 6–62.2 s 的成片：`Ch2Final`（第 30 轮，§9）。每段 Python 标准答案 + GPU 逐像素对上，关键帧时刻都核过；和 `Ch2Camp` 拼成整章 60 fps 的 `Chapter2`，整段渲过一遍，交接处不跳。
+- [ ] 关键帧时刻超了判据的两处：49.5 s 对 F8w 整帧三调差 4.2（上半的构图照预演，水下半边 1.4，过）；59.2 s 对 F9 3.3。
+- [ ] 成片的颗粒（`src/ch2final/post.ts`）：哈希在大坐标上丢精度，每帧是一张网格纹（频谱峰是平均的约 320 倍），整片都这样（续 19 查到，没改）。要改就换整数哈希（PCG），整片的颗粒都会变。
+- [ ] 60 fps 的首尾定格和 F0 / F12 不是逐像素一样：第一章的颗粒按帧号摆位置（`Chapter1.tsx` 的 `Finish`），3838 和 1919 摆得不一样，平均差 4.3 级、亮度一样。要一样得改第一章（`Chapter1x60` 跟着变）。
 
 ## 12. 文件位置
 
@@ -1005,7 +1058,7 @@
 - F8w 的金色轨迹：`ch2_concept/f9w.py` 直接取 `m8.py` 的鸟路径投到 F8w 镜头；47.3 s 顶点 F8m：`ch2_concept/f8m.py`（机位取 `m8.py` 的 47.3 s，鸟用预演的代理模型和 `scene.json` 里的姿态，场景沿用 F8w）
 - 58–62.2 s 运动模型（第 28 轮）：`ch2_concept/m28.py`（`python m28.py` 打印读数），接 `m8.py` 的 58.0 s 和 `m15.py` 的 #02 / #07 / F5 云海
 - 3D 粗模预演的场景数据：`ch2_concept/previz_export.py` 导出到 `harness-rag-opening/public/ch2previz/`（`previz_export.py sky` 只导 6–26 s：`sky.json`、`galaxy.bin`、`cloud_h.bin`；`previz_export.py ret` 只导 57–62.2 s 的 `ret.json`；这两样都不动 `scene.json`）；场景在 `harness-rag-opening/src/ch2previz/`（6–26 s 在 `world1.ts`，26–40 s 在 `world.ts`，40–58 s 在 `world8.ts`，57–62.2 s 在 `world28.ts`，HUD 在 `Ch2Previz.tsx`）；HUD 弹出的概念图缩略图也在 `public/ch2previz/`（F1–F5、F9、F10 是 640×360 JPEG；F8m / F8w / F8a / F8r / F8b 是 SVG 包 JPEG，用 `svgjpg.py thumb` 出）
-- Remotion 工程（开场、第一章 v2 + 崖顶篝火、第二章 previz、第二章 2.5D 篝火段 `Ch2Camp`）：`harness-rag-opening/`
+- Remotion 工程（开场、第一章 v2 + 崖顶篝火、第二章 previz、第二章 2.5D 篝火段 `Ch2Camp`、第二章成片 `Ch2Final` 和整章 `Chapter2`）：`harness-rag-opening/`
 - 第一章 v2（64 s，有九层楼和满墙窟窗；第二章首尾接它的末帧）：`harness-rag-opening/src/chapter1/`，末帧在 `Finale.tsx`（崖顶篝火 `CliffCamp`，最后一跳 `LastRelay`，时间在 `model.ts` 的 `LAST_RELAY`）。末帧静帧：`COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 f1919`。原来的 `chenzhiya77/harness-rag-Beifeng` 停在 v2（没有篝火）
 - 0–6 s、58–68 s 关键帧（第 24 轮）：篝火 F0b / F11 是 `ch2_concept/camp24.py` + `camp24_notes.py`（小黄鸭按 `duck.json` 原尺寸拼，见 `mascot24.py`；方块马站姿用开发合成 `harness-rag-opening/src/dev/MascotPose.tsx` 渲成透明 PNG）；首尾宽景 F0 / F12 用开发合成 `src/dev/Ch2Bookend.tsx` 渲，`bookend24_notes.py` 加批注；破水 F9、收星 F10 是 `ch2_concept/return24.py` + `return24_notes.py`（第 28 轮照预演 59.2 / 61.4 s 的机位重出；`RET24_V1=1` 出第 24 轮版，`return24_notes.py` 按 info 里的 `v1` 把它带 `_v1` 写到 `out/old/`）。中间结果在 `ch2_concept/out24/`（只有 `ch2_*` 入库）
 - 崖顶营地的环境（第 25 轮续四，F0b / F11 共用）：`ch2_concept/camp25_env.py`（天空、沙海、烽燧、崖顶后沿、营地地面、崖沿缺口；地面火光和长影按镜头模型算：焦距 1228 px、离地 1.6 m、视平线 y 470）。`CAMP_DUMP_ENV=1` 另存环境层和平面编号（量指标用）。拆层：`python camp25_layers.py ask` → `ch2_concept/out24/layers/`（13 层 `.npz` + PNG 预览 + `ask_layers.json`，并和整帧比对）；视差测试：`python camp25_parallax.py ask 3 0.4 30`（要 ffmpeg）
@@ -1020,4 +1073,9 @@
   - 临时声音：`harness-rag-opening/scripts/events_ch2.ts` 导出节拍 → `out/events_ch2.json` → `scripts/sfx_ch2.py` 合成 → `public/sfx_ch2.wav`（`npm run sfx:ch2`）。银丝的时间在 `events_ch2.ts` 里照抄了一份（`world8.ts` 要 three，Node 里 import 不了），改 `SILK_T0` / `SILK_D` 时两边一起改
 - 显影帧 F8r（第 25 轮）：`ch2_concept/reveal25.py` + `reveal25_notes.py`。机位和鱼取 `m8.py` 的 52.9 s，点亮和淤泥的进度取预演 `world8.ts`，马灯位置取 `scene.json`；场景沿用 F8a / F8b 的 `uw9r.py` + `ov9.py`，断面目录沿用 `face8b.py`。中间结果在 `ch2_concept/out25/`（只有 `ch2_*` 入库）
 - F7 按河湾（第 25 轮）：`ch2_concept/f7bend25.py` + `f7bend25_notes.py`。机位、叶子、实体、关系线、水下的茎 / 藕 / 月光柱、光柱方向（`DB`）取预演（`m8.py` 的 40 s、`scene.json`）；光、色、大小按关键帧（主光取 `L_KEY` 的方位、仰角 40°，荷花直径约 150 px）；叶子、荷花、翠鸟的画法沿用旧 F7 的 `frames3.py`。`F7_DEBUG=1` 另存叶子遮罩，`F7_NO_RODS=1` / `F7_NO_OU=1` / `F7_NO_OUFACE=1` 做 A/B。中间结果在 `ch2_concept/out25/`
+- 成片 `Ch2Final`、整章 `Chapter2`（第 30 轮）：
+  - Python 标准答案在 `ch2_concept/`：`final30_nebula.py`（星云 6–26 s：`ref` 出标准答案、`expo` 曝光表、`export` 导数据；调 `final30_open.py` 6–11 s 开场、`final30_hit.py` 19.5–24.4 s 命中和切片卡、`final30_fall.py` 24.4–26 s 坠落和 F5 的云海）、`final30_well.py`（云井 26–30 s）、`final30_cloud.py`（出云俯冲 30–36 s）、`final30_top.py`（荷塘正俯视 36–45.5 s）、`final30_pond.py`（荷塘空中 43.6–49.5 s）、`final30_surf.py`（全片共用的水面）、`final30_half.py` / `final30_dive.py`（半水半天、入水 49.19–50.6 s）、`final30_under.py`（水下、回程 A 49.85–59.27 s）、`final30_breach.py`（破水、湿镜头）、`final30_retb.py`（回程 B 天上 59.3–60.6 s）、`final30_ret.py`（回程 C 60.6–62.2 s）、`final30_chars.py`（翠鸟、鱼）、`final30_cmp.py`（比对：三调、L*、彩度、平涂占比、逐像素差）。中间结果在 `ch2_concept/out30/`（只有 `ch2_*` 入库）
+  - GPU 在 `harness-rag-opening/src/ch2final/`：`Ch2Final.tsx` 按时间分给各段，`Chapter2.tsx` 拼整章；各段的模块见 `harness-rag-opening/README.md` 第 6、12 节；核对合成 `Ch2Chars`、`Ch2CharsTurn`、`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well`
+  - 数据在 `harness-rag-opening/public/ch2final/`：json、PNG 入库；大的 `.bin.gz` 和 `galaxy.bin` 不入库，`final30_*.py export` 重导（`harness-rag-opening/README.md` 第 12 节）
+  - `Ch2Camp` 冻住的第一章按时间取帧：`src/dev/Ch2Bookend.tsx` 的 `useCh1Last()`
 - 渲染命令：仓库根目录的 `README.md`

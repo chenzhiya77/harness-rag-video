@@ -19,6 +19,24 @@ node_modules
 !/ch2_concept/out24/ch2_*
 /ch2_concept/out25/*
 !/ch2_concept/out25/ch2_*
+/ch2_concept/out30/*
+!/ch2_concept/out30/ch2_*
+# 第二章成片的星系数据（30 MB；cd ch2_concept && python final30_nebula.py export 重导，seed 11，每次逐字节一样）
+/harness-rag-opening/public/ch2final/galaxy.bin
+# 第二章成片水下的贴图（约 38 MB；cd ch2_concept && python final30_under.py export && python final30_under.py export_shade 重导）
+/harness-rag-opening/public/ch2final/under/*.bin.gz
+# 第二章成片回程 C 的贴图（约 10 MB；cd ch2_concept && python final30_ret.py export 重导）
+/harness-rag-opening/public/ch2final/ret/*.bin.gz
+# 第二章成片荷塘的贴图（约 42 MB；cd ch2_concept && python final30_pond.py export && python final30_pond.py export_dune 重导）
+/harness-rag-opening/public/ch2final/pond/*.bin.gz
+# 第二章成片荷塘正俯视的贴图（约 15 MB；cd ch2_concept && python final30_top.py export 重导）
+/harness-rag-opening/public/ch2final/top/*.bin.gz
+# 第二章成片云海的贴图（约 77 MB：烘好的地形、云底的团块、噪声块；cd ch2_concept && python final30_cloud.py bake && python final30_cloud.py export 重导）
+/harness-rag-opening/public/ch2final/cloud/*.bin.gz
+# 第二章成片云井的贴图（约 14 MB：云带的上沿、噪声块；cd ch2_concept && python final30_well.py export 重导）
+/harness-rag-opening/public/ch2final/well/*.bin.gz
+# 第二章成片 F5 云海的高度场（5.7 MB，半浮点；cd ch2_concept && python final30_nebula.py export 重导）
+/harness-rag-opening/public/ch2final/fall/*.bin.gz
 
 # caches (脚本会自动重建)
 __pycache__/

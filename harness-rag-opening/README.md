@@ -14,6 +14,9 @@
 | `Ch2Camp` | 第二章 0–6 s、62.2–68 s 的 2.5D 篝火段（WebGL2 合成关键帧的层，30fps · 68 s，帧号 = 章节时间 × 30，6–62.2 s 是黑场；见第 10 节）。要 `GL=angle` | — |
 | `Ch1Parts` | 开发合成（`src/dev/Ch1Parts.tsx`）：只渲第一章末帧的某几部分，透明底（`PROPS='{"parts":["land"]}'`），出 `Ch2Camp` 用的 `public/ch2camp/ch1/` | — |
 | `Ch2Animatic` | 第二章「一问到底」整章 animatic（30fps · 68 s · 2040 帧，帧号 = 章节时间 × 30）：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 套 `Ch2Previz`，加字幕和时间码；见第 11 节。要 `GL=angle` | `public/sfx_ch2.wav`（临时音效） |
+| `Ch2Final` | 第二章 6–62.2 s 的成片（WebGL2，60fps · 3372 帧，帧号 = (t − 6) × 60）：运动跟预演、光色跟关键帧，每段有 Python 标准答案（`../ch2_concept/final30_*.py`）；见第 12 节。要 `GL=angle`，数据要先导 | — |
+| `Chapter2` | 第二章整章成片（60fps · 68 s · 4080 帧，帧号 = 章节时间 × 60）：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 套 `Ch2Final`，字幕照 animatic；见第 12 节。要 `GL=angle` | `public/sfx_ch2.wav`（临时音效） |
+| `Ch2Chars` 等 | 开发合成：`Ch2Final` 各段的核对（`Ch2Chars` / `Ch2CharsTurn` 翠鸟和鱼，`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well` 逐段出图，和 Python 标准答案逐像素比） | — |
 
 ```bash
 npm i
@@ -28,9 +31,25 @@ npm run sfx:ch2                # 第二章临时音效 public/sfx_ch2.wav（Wind
 COMP=Chapter1 RAW=1 node scripts/stills.mjs out/ch1 60 63.5 f1919   # 片头 / 第一章静帧：参数是秒（RAW=1），f<帧号> 按帧
 FRAMES=1020,1239 node scripts/stills.mjs out/stills                   # 第二章预演 Ch2Previz：按帧号出静帧（帧号 = (t − 6) × 30；1596 = F9，1662 = F10）
 GL=angle FRAMES=0 COMP=Ch2Bookend PROPS='{"end":true}' SCALE=1 FMT=png node scripts/stills.mjs out/bookend_end   # 第二章首尾宽景（不给 PROPS = F0，end = F12）
+(cd ../ch2_concept && python final30_nebula.py export)   # 第二章成片 Ch2Final 的星系数据 public/ch2final/galaxy.bin（30 MB，不入库；seed 11，每次逐字节一样）+ neb.json（6.0–26.0 s）、ring_strip.png、ring_strip2.png、glimpse.png、marks.png、hit/（hit.json、sparks.png、ui.png：命中和切片卡，final30_hit.py）、fall/（fall.json、hf.bin.gz、mist.png、glyphs.png：坠落和 F5 的云海，final30_fall.py）、open/（open.json、glyphs.png、shadow.png：侧看开场的字和尘埃，final30_open.py），约 3 分钟；曝光表 out30/neb_expo.json 先由 final30_nebula.py expo 出
+TIMEOUT=180000 GL=angle FRAMES=1140 COMP=Ch2Final PROPS='{"grain":false}' SCALE=1 FMT=png node scripts/stills.mjs out/r30/x   # 成片静帧（帧号 = (t − 6) × 60；Ch2Final 加载要 30 s 以上，给 TIMEOUT；和 Python 标准答案比时关颗粒）
+(cd ../ch2_concept && python final30_chars.py export)    # 翠鸟和鱼的贴图和参数 public/ch2final/chars*（入库）；python final30_chars.py shots 出核对镜头，和 COMP=Ch2Chars 的静帧逐像素比
+(cd ../ch2_concept && python final30_under.py export && python final30_under.py export_shade)   # 水下 49.85–57 s 的数据 public/ch2final/under/（hall.json 入库；约 60 MB 的 .bin.gz 不入库——贴图、1920 Hz 的逐帧表 rows、泥 / 页 / 须根 / 田螺的数据，一两分钟重导）
+(cd ../ch2_concept && python final30_ret.py export)      # 回程 C 61.0–62.2 s 的数据 public/ch2final/ret/（ret.json 入库；约 10 MB 的 .bin.gz 不入库——5 张 fbm 图、答案珠的图，几秒）
+(cd ../ch2_concept && python final30_retb.py export)     # 回程 B ② 59.3–60.6 s 的数据，也在 public/ch2final/ret/（retb.json 入库；f9t、bead0_c 的 .bin.gz 约 7 MB 不入库，几秒）
+(cd ../ch2_concept && python final30_breach.py export && python final30_under.py export_rows)   # 回程 B ① 59.2–59.33 s：破水、湿镜头的常数 public/ch2final/breach.json（入库），水下那套每帧的表重导到 59.271 s（约 20 秒，贴图不动）
+(cd ../ch2_concept && python final30_pond.py export && python final30_pond.py export_dune)   # 荷塘空中 43.6–49.5 s 的数据 public/ch2final/pond/（pond.json、dune.json 入库；约 42 MB 的 .bin.gz 不入库——鸣沙山的地形和查表、天的星和星云带、水面的波纹，十几秒）
+(cd ../ch2_concept && python final30_top.py export)      # 荷塘正俯视 36.0–45.5 s 的数据 public/ch2final/top/（top.json、labels.json 和字的 PNG 入库；约 15 MB 的 .bin.gz 不入库——叶子的贴图参数和纹理、荷花 21 档开度、噪声块、1920 Hz 的逐帧表，约 3 分钟；export json 只重写 top.json）
+GL=angle FRAMES=$(seq -s, 0 44) COMP=Ch2Top SCALE=1 FMT=png node scripts/stills.mjs out/r30/top_stage   # 正俯视逐段核对：帧 3i + c = 第 i 段的 hdr 第 c 通道（float32 高 24 位），和 ../ch2_concept/out25/tune/r30/bf/top_stages.py 比
+(cd ../ch2_concept && python final30_dive.py export)      # 入水 49.5–50.6 s 的特效 public/ch2final/dive/（dive.json、glyphs.png 入库，几秒）；半水半天 49.19–49.95 s 拼空中、水下两套（水下的逐帧表从 49.15 s 起，改了要重跑 final30_under.py export_shade）
+(cd ../ch2_concept && python final30_cloud.py bake && python final30_cloud.py export)   # 云海出云俯冲 30.0–36.0 s 的数据 public/ch2final/cloud/（cloud.json 入库；约 77 MB 的 .bin.gz 不入库——烘好的地形 / 潭的距离场 / 软阴影、云底的团块、噪声块，约 1 分钟）
+GL=angle FRAMES=$(seq -s, 0 32) COMP=Ch2Cloud SCALE=1 FMT=png PROPS='{"t":30.2}' node scripts/stills.mjs out/r30/cloud_stage   # 云海逐段核对（11 段，all 在 30.11 s 前带藏刀的云），和 ../ch2_concept/out25/tune/r30/cloud/cloud_stages.py + cmp_cloud_stage.py 比
+(cd ../ch2_concept && python final30_well.py export)     # 云井 26.0–30.0 s 的数据 public/ch2final/well/（well.json 入库；约 14 MB 的 .bin.gz 不入库——云带上沿的表、噪声块、藏刀那团云的噪声块 tcut）
+GL=angle FRAMES=$(seq -s, 0 26) COMP=Ch2Well SCALE=1 FMT=png PROPS='{"t":27.0}' node scripts/stills.mjs out/r30/well_stage   # 云井逐段核对（9 段，all 在 29.85 s 起带藏刀的云），和 ../ch2_concept/out25/tune/r30/well/well_stages.py + cmp_well_stage.py 比
 COMP=Ch2Camp RANGE=0-179 node scripts/render.mjs out/ch2_camp_0-6s.mp4                 # 第二章 2.5D 篝火段：0–6 s；RANGE=1866-2039 是 62.2–68 s（带 HUD、颗粒、字幕）
 GL=angle FRAMES=90,1944 COMP=Ch2Camp PROPS='{"hud":false}' node scripts/stills.mjs out/camp   # 单帧：帧号 = t × 30（90 = F0b，1944 = F11）
 COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4                         # 第二章整章 animatic（带临时声音、时间码、字幕，约 3 分钟）；PROPS='{"tc":false}' 去掉时间码，RANGE= 只渲一段
+COMP=Chapter2 node scripts/render.mjs out/ch2_chapter2_60fps.mp4                       # 第二章整章成片（60 fps、4080 帧，帧号 = 章节时间 × 60；本机约 21 分钟；先导 public/ch2final/ 的数据，见第 12 节）
 ```
 
 ---
@@ -108,6 +127,7 @@ src/
   ch2previz/             第二章预演（three.js 场景 + HUD：6–26 s 星云段 world1.ts、26–40 s world.ts、40–58 s world8.ts、57–62.2 s 回程 world28.ts、HUD Ch2Previz.tsx；数据在 public/ch2previz/，回程的在 ret.json）
   ch2camp/               第二章 2.5D 篝火段 Ch2Camp（第 10 节）：model.ts 镜头模型和时间轴，motion.ts 自己的动作，question.ts 问题逐字飞，answer.ts 回答气泡，gl.ts WebGL2 合成器；贴图在 public/ch2camp/
   ch2animatic/           第二章整章 animatic Ch2Animatic（第 11 节）：两条合成按章节时间拼起来，6–62.2 s 的字幕、时间码、临时声音
+  ch2final/              第二章成片 Ch2Final（6–62.2 s，60 fps，WebGL2，第 30 轮；第 12 节）和整章 Chapter2（Chapter2.tsx，0–68 s）：Ch2Final.tsx 按时间分给各段，nebula.ts 星云段（6.0–26.0 s：侧看开场（Ch2Camp 的字飞成问题环、点胀成星球、尘埃、蚀和钻石环）→ F1 → F2 → F3 → F4 → F5，F3 的 #02 / #07、字纹、拖尾、散景，擦过 #07、命中的闪光和波、往外迸的字、星团按相似度亮、#02 变重，坠落、流星的尾巴和字、撞进云顶、白；F5 的星河用一个线性机位渲）、hitui.ts 切片卡（F4 的版式拆成元素，收尾以后叠）、fall.ts F5 的云海（高度场上的光线步进）和天、chars.ts 翠鸟和鱼（SDF 光线步进 + 羽毛 / 鳍贴图平面）、under.ts / undershade*.ts / underframe.ts / underfx*.ts 水下（G-buffer、着色、froxel 雾；马灯、泥、气泡、页、银丝金丝、须根苦草田螺；8 个子帧的运动模糊）、retframe.ts 回程 C 和回程 B ③ 60.6–62.2 s（F10 的画法：星云、径向模糊、星线、圆窗、收星、答案珠，F10 的收尾；60.6–61.0 s 冲出云海，60.55–60.75 s 白）和回程 B ② 59.28–60.6 s（F9 的天做成 3D：云底、井口、喉部、口里的星云、夜空和星，同一套珠、金丝、收尾）、breach.ts 回程 B ① 破水（撕开的泡壳、水柱、金环）和穿过水面的湿镜头（水下那套和回程那套收尾以后都过它）、pondenv.ts / pondair.ts / pondframe.ts 荷塘空中（鸣沙山的环境图每帧重建；天、水、倒影、碎光、浮叶、立叶和茎；荷花、金色轨迹、翠鸟、萤火，8 个子帧）、pondtop.ts 荷塘正俯视（F7 的画法挂在世界里：水下按折射、F7 的叶子贴图、关系的光丝、荷花开、翻牌和字；44.0–45.5 s 和空中交叉淡化）、halfframe.ts 半水半天（圆顶镜头的水线拼空中、水下两遍，圆顶上的水珠）、dive.ts 入水（水花、水下的鸟、空腔气泡、轨迹、字迹云、鱼头先成形、提亮）、wellframe.ts 云井化鸟（F6a 的云带挂在围着光柱的柱面上、月光柱、近处的井壁、字迹缠成鸟、鸟从嘴往尾成形和举翅、前景云絮、白闪；29.6–30.0 s 往下甩，藏刀的那团云涌上来）、cloudframe.ts 云海出云俯冲（F6b / F6c 的画法沿预演的镜头：烘好的地形上走光线、水和云底的倒影、叶子、星图、营火脚印、光柱体积、斜光、光尾、残云的光圈、3D 的鸟；30.0–30.11 s 从藏刀的那团云里撕开出来，CUT_FS 两边共用）、post.ts 泛光和收尾、glu.ts 小工具；Ch2Chars / Ch2CharsTurn / Ch2Under / Ch2Pond / Ch2Top / Ch2Cloud / Ch2Well 是核对合成；数据在 public/ch2final/，由 ../ch2_concept/final30_*.py 出
   dev/                   开发合成：MascotPose（方块马站姿透明 PNG）、Ch2Bookend（第二章首尾宽景 F0 / F12）、Ch1Parts（第一章末帧的某几部分，透明底）
   chapter1/              第一章正文（粗分镜）：model.ts 节拍 B / 镜头 / 每个元素的时间函数，data.ts 示例语料，ground.ts 地面透视，Docs / Extract / Wiki / Finale / Hud 各场景，Land（沙丘、烽燧、关城、投影）/ Life（驼队、脚印、风沙、涟漪）环境层；Finale 里有崖顶篝火；layers.ts 的 Ch1Only 只画某几部分（Ch2Camp 拆第一章末帧用，不传时第一章逐像素不变），Ch1Mute 让它不出声（Ch2Animatic 用）
 assets/mascot-source/   冻结的角色源快照（分件/眼态/manifest/duckrig/keyframes/马 rig 与生成件；见其中 README）
@@ -220,7 +240,7 @@ npm run sfx:ch1                                                     # 改了节�
 
 ## 10. 第二章 · 崖顶篝火的 2.5D 段（`Ch2Camp`）
 
-第二章（`../docs/ch2_design.md`）的开头和结尾在崖顶篝火边：0–6 s 从第一章末帧推上崖顶、提问、推进小黄鸭的右眼；62.2–68 s 从瞳孔里退出来、回答、退回宽景。6–62.2 s 是 3D 预演 `Ch2Previz`（58–62.2 s 的回程第 28 轮做好，最后落进预演开头的暗蓝 sRGB 7 / 6 / 26，62.2 s 接 `Ch2Camp`）。三段拼成的整章 animatic 见第 11 节。
+第二章（`../docs/ch2_design.md`）的开头和结尾在崖顶篝火边：0–6 s 从第一章末帧推上崖顶、提问、推进小黄鸭的右眼；62.2–68 s 从瞳孔里退出来、回答、退回宽景。6–62.2 s 是 3D 预演 `Ch2Previz`（58–62.2 s 的回程第 28 轮做好，最后落进预演开头的暗蓝 sRGB 7 / 6 / 26，62.2 s 接 `Ch2Camp`）。三段拼成的整章 animatic 见第 11 节；成片 `Ch2Final` 和 60 fps 的整章 `Chapter2` 见第 12 节。
 
 `Ch2Camp` 不是粗模：画面就是关键帧 F0b / F11 的层（`../ch2_concept/camp27_layers.py` 拆，`camp27_export.py` 转成 8 位 PNG，放在 `public/ch2camp/`），在 WebGL2 里按线性光叠，收尾（泛光、色调、暗角、颗粒）和 `camp24.py` 一样。
 
@@ -235,6 +255,7 @@ npm run sfx:ch1                                                     # 改了节�
 - 改节奏：镜头和时间点在 `src/ch2camp/model.ts`，动作在 `motion.ts`，问题 / 回答的字在 `question.ts` / `answer.ts`。每样会动的东西在 3.0 s / 64.8 s 都正好是关键帧的样子（`motion.ts` 的 `keyOf`），改的时候要保住这一点。
 - props：`hud`、`grain`、`subs`（默认都开）；核对用的 `still: 'static'`（3.0 s 不加动作，和 F0b 的层直接比）、`noHold`（0 s 起就用拆开的第一章，应该和 F0 一样）；`hang`（第 29 轮，默认关，`Ch2Animatic` 里开）：①② 挂在珠上从瞳孔里出来，压扁时 ① 跟着胶囊右头、② 在「延碛」上沿，63.8 / 64.2 s 跳进句尾，64.8 s 仍 = F11。
 - 要 `GL=angle`：第一章那几层和第一章同一个后端，第 0 帧才和 F0 逐像素一样。贴图怎么重出见仓库根目录的 README。
+- 冻住的第一章按时间取帧（`src/dev/Ch2Bookend.tsx` 的 `useCh1Last()`，第 30 轮）：30 fps 下还是第 1919 帧，逐像素不变；60 fps 的整章 `Chapter2` 里是 3838（原来写死 1919，60 fps 下定格到的是第一章 32 s 那一刻）。
 
 ## 11. 第二章 · 整章 animatic（`Ch2Animatic`）
 
@@ -252,4 +273,33 @@ COMP=Ch2Animatic node scripts/render.mjs out/ch2_animatic.mp4                   
 COMP=Ch2Animatic RANGE=1818-1956 node scripts/render.mjs out/ch2_animatic_60.6-65.2s.mp4  # 只渲一段（帧号 = t × 30）
 GL=angle FRAMES=90,1587,1944 COMP=Ch2Animatic PROPS='{"tc":false}' node scripts/stills.mjs out/anim   # 单帧
 npm run sfx:ch2                                                                         # 改了节拍后重新生成声音
+```
+
+## 12. 第二章 · 成片 `Ch2Final` 和整章 `Chapter2`
+
+第二章 6–62.2 s 的成片（`../docs/ch2_design.md` §9，第 30 轮）：运动和时序是预演那一份（m15 / m8 / m28 导出的数据、`world*.ts` 里的编排），光、色、大小、层次照关键帧。每段先用 Python 照关键帧的画法、沿预演的镜头渲出任意时刻的标准答案（`../ch2_concept/final30_*.py`），再在 `src/ch2final/` 里写 WebGL2（RGBA32F 浮点目标，没用 three.js），和标准答案逐像素对上（不带颗粒平均差 0.00–0.05 级，水下 0.10–0.14 级，p99 1 级）。60 fps、180° 快门：3D 的段每帧 8 个子帧，星云段的星按快门拉成光迹。`Ch2Final.tsx` 按时间把每一帧分给一段：
+
+| 时间 (s) | 段 | GPU（`src/ch2final/`） | 标准答案（`../ch2_concept/`） |
+|---|---|---|---|
+| 6.0–26.0 | 星云：侧看开场 → F1 → F2 → F3 → 命中、切片卡（F4）→ 坠落、F5 的云海 → 白 | `nebula.ts`、`hitui.ts`、`fall.ts` | `final30_nebula.py`（调 `final30_open.py`、`final30_hit.py`、`final30_fall.py`） |
+| 26.0–30.0 | 云井化鸟；29.6–30.11 s 往下甩，换镜头藏在一团云里 | `wellframe.ts` | `final30_well.py` |
+| 30.0–36.0 | 出云俯冲；35.3–36.0 s 交叉淡化进正俯视 | `cloudframe.ts` | `final30_cloud.py` |
+| 36.0–45.5 | 荷塘正俯视（蔓延）；44.0–45.5 s 交叉淡化进空中 | `pondtop.ts` | `final30_top.py` |
+| 45.5–49.19 | 荷塘空中（一弧掠月、俯冲） | `pondenv.ts`、`pondair.ts`、`pondframe.ts` | `final30_pond.py`（水面 `final30_surf.py`，全片一份） |
+| 49.19–49.95 | 半水半天、入水（入水的特效延到 50.6 s） | `halfframe.ts`、`dive.ts` | `final30_half.py`、`final30_dive.py` |
+| 49.95–59.27 | 水下（入殿、显影、读、牵丝）；57.0 s 起上浮到破水（回程 A） | `under.ts`、`undershade*.ts`、`underframe.ts`、`underfx*.ts` | `final30_under.py` |
+| 59.27–60.6 | 回程 B：破水、穿过水面的湿镜头、出水以后的天、云井口 | `breach.ts`、`retframe.ts` | `final30_breach.py`、`final30_retb.py` |
+| 60.6–62.2 | 回程 C：白、冲出云海、收星、进瞳孔 | `retframe.ts` | `final30_ret.py` |
+
+翠鸟和鱼是 `chars.ts` / `final30_chars.py`，各段共用；泛光和收尾在 `post.ts`，小工具在 `glu.ts`。核对合成 `Ch2Chars`、`Ch2CharsTurn`、`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well` 出逐段的图，和标准答案比（命令见第一段）。
+
+- **数据：** `public/ch2final/`。json、PNG 入库（约 10 MB）；大的 `.bin.gz` 和 `galaxy.bin`（约 280 MB）不入库（`.gitignore`）。新克隆的仓库先导一遍（第一段命令里 `final30_*.py` 那几行，合计十几分钟），有先后的几处：星云先 `python final30_nebula.py expo`（曝光表 `out30/neb_expo.json`，不入库，约 5 分钟）再 `export`；云海先 `bake` 再 `export`；水下 `final30_under.py export` → `export_shade` → `final30_breach.py export && final30_under.py export_rows`
+- **整章 `Chapter2`**（`src/ch2final/Chapter2.tsx`）：60 fps、4080 帧，帧号 = 章节时间 × 60（第一章交付版 `Chapter1x60` 也是 60 fps）。拼法照 `Ch2Animatic`（第 11 节）：0–6 s、62.2–68 s 挂 `Ch2Camp`（`hang` 开、HUD 关，`Ch1Mute` 静掉冻住的第一章），6–62.2 s 用 `<Sequence from={360}>` 套 `Ch2Final`，同一时刻只挂一条；字幕、临时声音照 animatic，没有时间码。props：`subs`、`grain`、`audio`（默认开）。两处接缝都在那片暗蓝里（#07061A），`Ch2Final` 6.0–6.3 s 从这片平的暗蓝过渡到关键帧的底
+- **`Ch2Camp` 在 60 fps 下：** 冻住的第一章按时间取帧（`src/dev/Ch2Bookend.tsx` 的 `useCh1Last()`：30 fps 是第 1919 帧，60 fps 是 3838）。第一章的颗粒按帧号摆位置，所以 60 fps 的首尾定格和 30 fps 的 F0 / F12 颗粒错开（平均差约 4 级，亮度一样）
+- **加载：** `Ch2Final` 第一次加载要 30 s 以上（读数据、建贴图），`stills.mjs` 要给 `TIMEOUT`（`render.mjs` 是 120 s，够）
+
+```bash
+COMP=Chapter2 node scripts/render.mjs out/ch2_chapter2_60fps.mp4          # 整章（GL=angle，本机约 21 分钟，约 230 MB）
+COMP=Ch2Final RANGE=300-630 node scripts/render.mjs out/r30_sample.mp4     # 只渲成片一段（帧号 = (t − 6) × 60：300-630 是 11.0–16.5 s）
+TIMEOUT=240000 GL=angle FRAMES=660,2838,3888 COMP=Chapter2 PROPS='{"subs":false}' SCALE=1 FMT=png node scripts/stills.mjs out/ch2   # 整章单帧（帧号 = t × 60：660 = F1，2838 = F8m，3888 = F11）
 ```

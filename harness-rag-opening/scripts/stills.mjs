@@ -3,7 +3,7 @@
 //   story time  COMP=Chapter1 RAW=1 node scripts/stills.mjs <outDir> <storyT...>                           (片头 / 第一章)
 //               f<frame> = raw frame; RAW=1 → plain seconds (chapter comps have no slow-mo); otherwise story → real via
 //               out/timeline.mjs (npx esbuild src/lib/timeline.ts --bundle --format=esm --platform=node --outfile=out/timeline.mjs)
-// Common env: BUNDLE (reuse a bundle), SCALE (0.5), FMT (jpeg | png), PROPS (JSON), GL (frames: swangle, story: angle)
+// Common env: BUNDLE (reuse a bundle), SCALE (0.5), FMT (jpeg | png), PROPS (JSON), GL (frames: swangle, story: angle), TIMEOUT (ms, 30000; Ch2Final loads > 30 s)
 import {bundle} from '@remotion/bundler';
 import {renderStill, selectComposition, openBrowser} from '@remotion/renderer';
 import path from 'node:path';
@@ -43,7 +43,7 @@ if (frameMode) {
 for (const {frame, name, label} of jobs) {
   const t0 = Date.now();
   const out = path.join(outDir, `${name}.${ext}`);
-  await renderStill({composition, serveUrl, frame, output: out, scale, imageFormat: fmt, ...(fmt === 'jpeg' ? {jpegQuality: 88} : {}), puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error', inputProps});
+  await renderStill({composition, serveUrl, frame, output: out, scale, imageFormat: fmt, ...(fmt === 'jpeg' ? {jpegQuality: 88} : {}), puppeteerInstance: browser, chromiumOptions: {gl}, logLevel: 'error', inputProps, timeoutInMilliseconds: Number(process.env.TIMEOUT || 30000)});
   console.log(label, 'frame', frame, out, ((Date.now() - t0) / 1000).toFixed(1) + 's');
 }
 await browser.close({silent: true});
