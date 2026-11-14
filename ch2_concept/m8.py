@@ -48,7 +48,8 @@ T0, TE = 40.0, 58.0
 TB = 44.0                                   # spread ends
 TS0 = 43.6                                  # camera eases into the swing a little before
 TP0, TP1, TL = 45.0, 45.55, 45.70           # crouch + stem bend, rebound, launch
-SM0, SM1, SM2, SM3, SLO = 46.20, 46.60, 47.70, 48.10, 0.20   # apex slow-mo ramp/hold/ramp
+SM0, SM1, SM2, SM3, SLO = 46.05, 46.75, 47.75, 48.20, 0.20   # apex slow-mo ramp/hold/ramp
+# r31「慢而不停」: ramps 0.7 s in / 0.45 s out (v7: 0.4 / 0.4, the time rate changed 3x a second); SM0 puts the apex at 47.30 still
 TW, TCUT = 49.50, 49.85                     # F8w; lens passes the surface (藏刀③)
 TA8, TB8 = 51.0, 54.0                       # F8a, F8b
 PH = [(40.0, TB, '蔓延（续）'), (TB, TP0, '转身'), (TP0, TL, '压弯\n回弹'), (TL, SM1, '上升'), (SM1, SM2, '顶点慢放 0.2×'),
@@ -63,6 +64,35 @@ def slow(t):
 _tau = np.concatenate([[T0], T0 + np.cumsum((slow(_tg[1:]) + slow(_tg[:-1])) / 2 * np.diff(_tg))])
 tau = lambda t: np.interp(t, _tg, _tau)
 untau = lambda T: np.interp(T, _tau, _tg)
+
+# ------------------------------------------------------------------ r31: the reading turn (53.2-57.1 s)
+# The reading looks where F8b looks -- the face in the left third, the page on the right in the dark -- instead of v7's face in
+# the middle with the 藕 body under the page.  An offset on the keyed angles (cam_rot), zero with its first two derivatives
+# outside RD_T, so F8r (52.9 s) and the hand-over to m28 (57.0 / 57.2 s) are untouched.  The fish and the lantern turn with the
+# lens (read_turn), so they stay where they were on the screen, which is where F8b has them.
+RD_PHI, RD_PIT = 19.869, 1.969              # at 54.0 s the face centre lands on F8b's (560, 600) (out25/tune/r31/aim54.py)
+RD_T = (53.2, 54.0, 56.0, 57.1)
+def _sm5(a, b, x):
+    u = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return u ** 3 * (10 - 15 * u + 6 * u * u)
+def read_w(t): return _sm5(RD_T[0], RD_T[1], t) * (1 - _sm5(RD_T[2], RD_T[3], t))
+def _basis_rows(phi, pit):
+    """(n, 3, 3): rows f, r, u of Cam for each heading / pitch (deg)"""
+    ph, th = np.radians(np.asarray(phi, float)), np.radians(np.asarray(pit, float))
+    f = np.stack([np.cos(th) * np.cos(ph), np.cos(th) * np.sin(ph), np.sin(th)], -1)
+    r = np.stack([-np.sin(ph), np.cos(ph), 0.0 * ph], -1); u = np.cross(f, r)
+    return np.stack([f, r, u], 1)
+def read_turn(P, t, point=True):
+    """world points (directions if point=False) as the un-turned lens sees them at t -> where the turned lens sees them at
+    the same screen place (identity outside RD_T).  P: (n, 3) with one t each"""
+    t = np.atleast_1d(np.asarray(t, float)); P = np.array(np.atleast_2d(np.asarray(P, float)))
+    m = read_w(t) > 0
+    if not m.any(): return P
+    R0 = _basis_rows(*cam_rot(t[m], turn=False)); R1 = _basis_rows(*cam_rot(t[m], turn=True))
+    if point:
+        C = cam_pos(t[m]); P[m] = C + np.einsum('nji,nj->ni', R1, np.einsum('nij,nj->ni', R0, P[m] - C))
+    else:
+        P[m] = np.einsum('nji,nj->ni', R1, np.einsum('nij,nj->ni', R0, P[m]))
+    return P
 
 # ------------------------------------------------------------------ 玄奘 leaf: bend back against the launch direction, rebound along it
 def leaf_top(t):
@@ -101,11 +131,14 @@ def bez(u):
     return ((1 - u) ** 3 * BZ[0] + 3 * (1 - u) ** 2 * u * BZ[1] + 3 * (1 - u) * u * u * BZ[2] + u ** 3 * BZ[3])
 _uu = np.linspace(0, 1, 4001); _bp = bez(_uu); _bs = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(_bp, axis=0), axis=1))])
 LDIVE = float(_bs[-1]); TDIVE = float(tau(TENT)) - TA
-# dive speed profile (story, m/s): leaves the apex at the ballistic speed VS0, brakes into a short hover (wings spread across
-# the moon, 0.2x slow-mo), then folds and accelerates down the arc (KACC solved so the path ends at E at TENT)
-V_HOV = 0.6
+# dive speed profile (story, m/s): leaves the apex at the ballistic speed VS0 and speeds up down the arc from there on
+# (KACC solved so the path ends at E at TENT).  r31「慢而不停」: v7 braked into a hover first (2.1 -> 0.6 m/s); with the 0.2x
+# slow-mo and the camera turning round at the apex that froze the frame for ~0.8 s, and its slowest point fell after the slow-mo
+# (a second stop).  Now VS0 + KACC x^P_DIVE: never slower, P_DIVE 3.5 keeps the entry at ~9.5 m/s (v7 9.6).
+P_DIVE = 3.5
+V_HOV = VS0                                 # (no hover any more; kept for readers of v7's name)
 _x = np.linspace(0, 1, 2001)
-_g0 = V_HOV + (VS0 - V_HOV) * np.exp(-_x / 0.10); _g1 = np.clip(_x - 0.20, 0, None) ** 1.6
+_g0 = np.full_like(_x, VS0); _g1 = _x ** P_DIVE
 _int = lambda y: float(np.sum((y[1:] + y[:-1]) / 2 * np.diff(_x)))
 KACC = (LDIVE / TDIVE - _int(_g0)) / _int(_g1)
 _g = _g0 + KACC * _g1
@@ -120,7 +153,8 @@ def _solve_kpl():
         k = (lo + hi) / 2; v0 = D * k / (1 - math.exp(-k)) / dt
         lo, hi = (k, hi) if v0 < ve else (lo, k)
     return (lo + hi) / 2
-def bird_pos(t):
+def bird_pos(t, turn=True):
+    """bird / fish centre (s, l, y) at screen times t; turn: the fish follows the r31 reading turn (read_turn)"""
     t = np.atleast_1d(np.asarray(t, float)); T = tau(t); out = np.zeros((t.size, 3))
     ls, ly = leaf_top(t)
     pre = T < TL
@@ -143,8 +177,15 @@ def bird_pos(t):
         if pl.any():
             u = (t[pl] - TENT) / (wk[1][0] - TENT); g = (1 - np.exp(-u * KPL)) / (1 - math.exp(-KPL))
             out[pl] = E + (np.asarray(wk[1][1], float) - E) * g[:, None]
-    return out
+    return read_turn(out, t) if turn else out
 KPL = _solve_kpl()
+# r31「慢而不停」: one slow wing stroke while time hangs over the top -- wings up as it reaches the top, level at the apex (F8m's wing),
+# down by the half-fold, back to 0 as it folds -- in rad of the bird rig's flap (+ up); 0 outside 46.35-48.3 s
+FLAP_A = 0.22
+def wing_flap(t):
+    t = np.asarray(t, float)
+    s = np.cos(np.pi * np.clip((t - (tA - 0.5)) / 1.0, 0, 1))
+    return FLAP_A * s * sstep(SM0 + 0.3, tA - 0.5, t) * (1 - sstep(SM2, SM3 + 0.1, t))
 
 # ------------------------------------------------------------------ camera
 P_A = A - (A[2] - 1.0) / math.tan(math.radians(EL_M)) * np.array([1.0, 0.0, math.tan(math.radians(EL_M))])  # apex on the moon ray
@@ -188,12 +229,19 @@ def _state(f, t, side):                         # position, velocity, accelerati
 # pushes ~9.7 m into F8w (v6 ~5.3 m): the alignment is the far end of one smooth out-and-back, instead of v6's hold-and-drift.
 # The quintic starts at the press (45.55), not the launch: the swing's pchip knot at TP1 is only C1 and kicked 2.8 g (v6 1.1 g)
 A_TURN = A_CAM * (C_W - P_A) / np.linalg.norm(C_W - P_A)
-_Q1 = (TP1, *_state(_swing, TP1, -1), tA, P_A, 0 * P_A, A_TURN)
-_Q2 = (tA, P_A, 0 * P_A, A_TURN, TW, *_state(_ck, TW, 1))
-def cam_pos(t):
-    t = np.atleast_1d(np.asarray(t, float)); out = _ck(t)
-    for m, f in (((t >= TS0) & (t < TP1), _swing), ((t >= TP1) & (t < tA), lambda x: _quint(_Q1, x)),
-                 ((t >= tA) & (t < TW), lambda x: _quint(_Q2, x))):
+# r31「慢而不停」: the camera no longer stops at the turn-round: it passes P_A at tA drifting sideways (+l, 1 m/s), so the moon
+# slides behind the bird (60-130 px/s through the slow-mo, the bird over the disc ~1.2 s:「掠月」) and the frame keeps moving
+V_DRIFT = 1.0
+V_T = V_DRIFT * np.array([0.0, 1.0, 0.0])
+_Q1 = (TP1, *_state(_swing, TP1, -1), tA, P_A, V_T, A_TURN)
+_Q2 = (tA, P_A, V_T, A_TURN, TW, *_state(_ck, TW, 1))
+_Q1v7 = (TP1, *_state(_swing, TP1, -1), tA, P_A, 0 * P_A, A_TURN)      # v7's path (at rest at tA): the pond's layout was cleared
+_Q2v7 = (tA, P_A, 0 * P_A, A_TURN, TW, *_state(_ck, TW, 1))            # along it (final30_surf.lane), so it stays the layout
+def cam_pos(t, drift=True):
+    """lens position (s, l, y) for each t; drift=False: v7's path (no sideways drift at the turn-round), for the pond's clearing lane"""
+    t = np.atleast_1d(np.asarray(t, float)); out = _ck(t); q1, q2 = (_Q1, _Q2) if drift else (_Q1v7, _Q2v7)
+    for m, f in (((t >= TS0) & (t < TP1), _swing), ((t >= TP1) & (t < tA), lambda x: _quint(q1, x)),
+                 ((t >= tA) & (t < TW), lambda x: _quint(q2, x))):
         if m.any(): out[m] = f(t[m])
     pre = t < TS0
     out[pre] = np.stack([0 * t[pre], 0 * t[pre], _h_push(t[pre])], -1)
@@ -206,7 +254,8 @@ def vfov(t): return pchip([k[0] for k in VK], [k[1] for k in VK], t)
 FK_T = [TS0, 44.6, TP1, TL, 46.0, 46.3, SM1, SM2, SM3, 48.6]
 FK_X = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -3.0]
 FK_Y = [0.0, -3.0, -5.0, -6.0, 1.0, 4.0, 6.0, 6.5, 6.0, 6.0]
-WB0, WB1 = 48.55, 49.40                      # hand the framing over from the bird to F8w's fixed composition (v6 48.45-49.35)
+WB0, WB1 = 48.15, 49.40                      # hand the framing over from the bird to F8w's fixed composition (v6 48.45-49.35;
+                                             # r31: from 48.15, v7 48.55 tilted down at up to 65 deg/s, now ~40)
 # under water the camera is keyed directly (heading phi right of s, pitch)
 UK = [(TW, PHI_W, PIT_W), (TCUT, -15.5, -13.0), (50.0, -13.0, -16.0), (50.5, -8.0, -4.0), (TA8, uwyaw(-8.0), 9.0),
       (51.5, -6.0, 2.0), (52.0, -10.0, -8.0), (52.5, -14.0, -13.0), (53.3, -18.0, -15.5), (TB8, uwyaw(9.7), -16.3),
@@ -226,8 +275,8 @@ def _follow(x, dt, om=13.0):
         a = om * om * (x[i] - y[i - 1]) - 2 * om * v; v += a * dt; y[i] = y[i - 1] + v * dt
     return y
 _pr, _tr = _track_raw(_TG); _PF = _follow(_pr, 1 / 240); _TF = _follow(_tr, 1 / 240)
-def cam_rot(t):
-    """heading phi (deg, right of s) and pitch (deg) for each t"""
+def cam_rot(t, turn=True):
+    """heading phi (deg, right of s) and pitch (deg) for each t; turn: with the r31 reading turn (RD_T)"""
     t = np.atleast_1d(np.asarray(t, float))
     ut = [k[0] for k in UK]
     phi = pchip(ut, [k[1] for k in UK], t); pit = pchip(ut, [k[2] for k in UK], t)
@@ -237,11 +286,13 @@ def cam_rot(t):
         wb = sstep(WB0, WB1, t[tr])
         phi[tr] = (1 - wb) * np.interp(t[tr], _TG, _PF) + wb * PHI_W
         pit[tr] = np.maximum(-90.0, (1 - wb) * np.interp(t[tr], _TG, _TF) + wb * PIT_W)
+    if turn:
+        w = read_w(t); phi = phi + RD_PHI * w; pit = pit + RD_PIT * w
     return phi, pit
 
 class Cam:
-    def __init__(self, t, W=1920, H=1080):
-        p, r = cam_pos(t)[0], cam_rot(t); self.t = t; self.pos = p; self.phi, self.pitch = float(r[0][0]), float(r[1][0])
+    def __init__(self, t, W=1920, H=1080, turn=True):
+        p, r = cam_pos(t)[0], cam_rot(t, turn); self.t = t; self.pos = p; self.phi, self.pitch = float(r[0][0]), float(r[1][0])
         self.vf = float(vfov(t)[0]); self.W, self.H = W, H; self.F = H / 2 / math.tan(math.radians(self.vf / 2))
         ph, th = math.radians(self.phi), math.radians(self.pitch)
         self.f = np.array([math.cos(th) * math.cos(ph), math.cos(th) * math.sin(ph), math.sin(th)])

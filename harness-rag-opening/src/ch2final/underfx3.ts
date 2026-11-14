@@ -13,7 +13,7 @@ import {HallFull} from './undershade_drv';
 type V = number[];
 interface SilkGeo {silver: {P: V[]; hot: boolean}[]; silver_glint: number[]; silver_tail: number[]; N: number; T0: number; D: number; P: number;
   gold: {j: number; tag: string; p0: V; Pi: V[]; Piii: V[]}[]; gold_glint: [number[], number[]]; SILVER: V; GOLD: V}
-interface PageGeo {W: number; H: number; PC3: V[]; top: V[]; fn: Record<string, [number, number]>; T: number[]; s0: V[]; hq: V[]; west: V}
+interface PageGeo {W: number; H: number; PC3: V[]; top: V[]; fn: Record<string, [number, number]>; T: number[]; s0: V[]; hq: V[]; west: V; cone?: [number, number][]; route?: Record<string, [number, number][]>}   // cone, route: r31 (hero8.wiki_page_answer)
 export type HallSilk = HallFull & {silk: SilkGeo; page: PageGeo};
 
 const HEAD = `#version 300 es
@@ -353,7 +353,7 @@ export class UnderFx3 {
     const fc = sstep(53.7, 54.0, t) * fade;
     if (fc > 0.002) {
       const lc = this.P2(c, lantP, W, H), hp = (x: number, y: number) => { const v = [0, 1, 2].map((i) => Hp[i][0] * x + Hp[i][1] * y + Hp[i][2]); return [v[0] / v[2], v[1] / v[2]]; };
-      const hA = hp(40, 340), hB = hp(720, 400);
+      const [ca, cb] = G.cone ?? [[40, 340], [720, 400]], hA = hp(ca[0], ca[1]), hB = hp(cb[0], cb[1]);   // r31: the answer page's lines (hall.json page.cone)
       this.poly([[lc[0] - 20 * k, lc[1] + 20 * k], [lc[0] + 30 * k, lc[1] - 10 * k], [hB[0], hB[1] - 40 * k], [hB[0], hB[1] + 60 * k], [hA[0], hA[1] + 60 * k]], 0);
       this.blur(2, 22 * k + 1); this.comp(out, 3, hexlin('#FFD58E'), 0.045 * fc, 2, 2);
     }
@@ -431,11 +431,13 @@ export class UnderFx3 {
     // gold_curves
     const G = D.page, [Q, e, fade] = this.pageQuad(t), rim = Math.min(Math.max((t - 52.9) / 0.4, 0), 1), e3 = sstep(56.0, 56.6, t), u = D.face.u;
     for (const g of S.gold) {
-      const j = g.j, p0 = g.p0, [px, py] = G.fn[g.tag], aa = px / G.W, bb = py / G.H;
-      const fp = [0, 1, 2].map((i) => Q[0][i] * (1 - aa) * (1 - bb) + Q[1][i] * aa * (1 - bb) + Q[2][i] * aa * bb + Q[3][i] * (1 - aa) * bb);
+      const pg3 = (x: number, y: number) => { const aa = x / G.W, bb = y / G.H; return [0, 1, 2].map((i) => Q[0][i] * (1 - aa) * (1 - bb) + Q[1][i] * aa * (1 - bb) + Q[2][i] * aa * bb + Q[3][i] * (1 - aa) * bb); };
+      const rt = G.route?.[g.tag];                        // r31: plugs into the footnote tag, then round the page's margin (off the text)
+      const j = g.j, p0 = g.p0, [px, py] = rt ? rt[0] : G.fn[g.tag];
+      const fp = pg3(px, py);
       const pm = [0, 1, 2].map((i) => (p0[i] + fp[i]) / 2 + (i === 1 ? -0.06 : 0) + u[i] * 0.12), top = G.top[j];
       const rise1 = [0, 1, 2].map((i) => fp[i] + (top[i] - fp[i]) * 0.35 + [0.04 * j, 0.05, 0][i]), rise2 = [0, 1, 2].map((i) => fp[i] + (top[i] - fp[i]) * 0.7);
-      const A = catmull([p0, pm, fp], N), B = catmull([fp, rise1, rise2, top], N);
+      const A = catmull([p0, pm, fp], N), B = catmull(rt ? [fp, ...rt.slice(1).map(([x, y]) => pg3(x, y)), top] : [fp, rise1, rise2, top], N);
       const [Pii, Ltot] = resample(A.concat(B.slice(1)), N);
       let LA = 0; for (let i = 1; i < A.length; i++) LA += Math.hypot(A[i][0] - A[i - 1][0], A[i][1] - A[i - 1][1], A[i][2] - A[i - 1][2]);
       const sA = LA / Ltot;

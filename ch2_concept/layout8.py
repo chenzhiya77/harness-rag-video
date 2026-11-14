@@ -97,9 +97,9 @@ def mark(p, lab, off, c, ha='left', va='center', fs=10, fp=None, s=46, ec=BG):
                 linespacing=1.1, arrowprops=dict(arrowstyle='-', color=c, lw=0.6, alpha=0.6, shrinkA=0, shrinkB=3) if abs(off[0]) + abs(off[1]) > 24 else None)
 bp = lambda t: bird_pos(np.array([t]))[0][[0, 2]]
 mark(bp(m8.TL), '45.7 出手', (-8, 6), GOLD, ha='right', va='bottom')
-mark(bp(46.6), '46.6 进慢放', (24, -30), GOLD, va='top')
+mark(bp(m8.SM1), '%.2f 进慢放' % m8.SM1, (24, -30), GOLD, va='top')
 mark(bp(m8.tA), '47.3 顶点', (0, 36), GOLD, ha='center', va='bottom')
-mark(bp(48.1), '48.1 收半翅 · 俯冲', (-36, 18), GOLD, ha='right', va='bottom')
+mark(bp(m8.SM3), '%.1f 收半翅 · 俯冲' % m8.SM3, (-36, 18), GOLD, ha='right', va='bottom')
 mark(bp(49.0), '49.0', (8, 6), GOLD, va='bottom')
 mark(bp(m8.TENT), '49.5 入水', (10, 10), GOLD, va='bottom')
 mark(bp(50.2), '50.2 缠成鱼', (10, -2), '#8FDDF2', fp=fr, fs=9.5, s=34)
@@ -129,13 +129,13 @@ wedge(52.9, 1.1, 'F8r 52.9', (-6, -22), ha='center', va='top', c=AMBER)
 wedge(m8.TB8, 1.2, 'F8b 54', (-4, -34), ha='center', va='top', c=AMBER)
 wedge(58.0, 1.4, '58', (-14, 8), ha='right', va='bottom')
 _rt = (tt > m8.TP1) & (tt < m8.tA); _pu = (tt > m8.tA) & (tt < m8.TW); _len = lambda w: float(np.linalg.norm(np.diff(C[w], axis=0), axis=1).sum())
-ax.annotate('45.55–47.3 后撤 ≈%.1f m，退到三点一线上：\n离叶 %.1f m、离水 %.1f m，47.3 停住掉头' % (_len(_rt), math.hypot(*at(m8.tA)[0][:2]), at(m8.tA)[0][2]),
+ax.annotate('45.55–47.3 后撤 ≈%.1f m，退到三点一线上：\n离叶 %.1f m、离水 %.1f m，47.3 横移着掉头（不停）' % (_len(_rt), math.hypot(*at(m8.tA)[0][:2]), at(m8.tA)[0][2]),
             tuple(at(46.35)[0][[0, 2]]), (S0 + 0.25, 7.0), fontproperties=fr, fontsize=10, color=TXT, arrowprops=dict(arrowstyle='-', color=DIM, lw=0.9, ls=(0, (2, 2))), va='center')
 ax.annotate('43.6–45.55 绕「玄奘」摆下来：半径 ≈10 m，\n边降边抬头，最快 9.1 m/s（44.75）', tuple(at(44.9)[0][[0, 2]]), (S0 + 0.25, 12.6), fontproperties=fr, fontsize=10, color=TXT,
             arrowprops=dict(arrowstyle='-', color=DIM, lw=0.9, ls=(0, (2, 2))), va='center')
 ax.annotate('40–44 正俯视慢推\n14.1 → 11.7 m', (0.0, 13.0), (1.2, 13.6), fontproperties=fr, fontsize=10, color=TXT,
             arrowprops=dict(arrowstyle='-', color=DIM, lw=0.9, ls=(0, (2, 2))), va='center')
-ax.annotate('47.3–49.5 前推 ≈%.1f m 接 F8w，\n48.1 起 28 → 10 mm 拉广' % _len(_pu), tuple(at(48.4)[0][[0, 2]]), (S0 + 0.25, -1.05), fontproperties=fr, fontsize=10, color=TXT,
+ax.annotate('47.3–49.5 前推 ≈%.1f m 接 F8w，\n%.1f 起 28 → 10 mm 拉广' % (_len(_pu), m8.SM3), tuple(at(48.4)[0][[0, 2]]), (S0 + 0.25, -1.05), fontproperties=fr, fontsize=10, color=TXT,
             arrowprops=dict(arrowstyle='-', color=DIM, lw=0.9, ls=(0, (2, 2))), va='center')
 ax.annotate('49.85 过水面（藏刀③）\n50–51 沉进殿堂', (-6.62, -1.6), (S0 + 0.25, -2.55), fontproperties=fr, fontsize=10, color=TXT,
             arrowprops=dict(arrowstyle='-', color=DIM, lw=0.9, ls=(0, (2, 2))), va='center')
@@ -197,7 +197,7 @@ ap.set_xlabel('s（m）', fontproperties=fmd, fontsize=11, color=DIM, labelpad=1
 ap.set_xticks(range(-16, 8, 2)); ap.set_yticks([-4, -2, 0, 2])
 
 # ================================================================== keyframe table
-KT = [(40.0, 'F7 蔓延（续）'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.2, '上升 · 平视'), (m8.tA, 'F8m 顶点 · 掠月'), (48.1, '收半翅 → 俯冲'),
+KT = [(40.0, 'F7 蔓延（续）'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.2, '上升 · 平视'), (m8.tA, 'F8m 顶点 · 掠月'), (m8.SM3, '收半翅 → 俯冲'),
       (m8.TW, 'F8w 入水'), (m8.TCUT, '过水面'), (m8.TA8, 'F8a 入殿'), (52.9, 'F8r 显影'), (m8.TB8, 'F8b 读'), (58.0, '牵丝 · 抬头')]
 cols = [0.548, 0.592, 0.66, 0.765, 0.83, 0.875]
 hdr = ['时间', '段落', '镜头位置 (s, l, y)', '朝向 / 俯仰', '焦段', '主体：距离 · 占画宽']
@@ -222,8 +222,8 @@ for k_, n_ in enumerate(notes):
     fig.text(0.548, ny_ - k_ * 0.0185, n_, fontproperties=fr, fontsize=10.5, color=GREEN, va='top')
 
 # ================================================================== composition strip (model sketches)
-TS = [(40.0, '≈ F7 正俯视慢推'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.0, '出手 · 上升'), (46.6, '鸟进月盘 · 慢放'), (m8.tA, '≈ F8m'),
-      (48.1, '收半翅'), (48.9, '俯冲 · 拉广'), (m8.TW, '≈ F8w'), (50.4, '沉入殿'), (m8.TA8, '≈ F8a'), (52.9, '≈ F8r 显影'), (m8.TB8, '≈ F8b'), (57.6, '牵丝 · 抬头')]
+TS = [(40.0, '≈ F7 正俯视慢推'), (44.6, '转身 · 摆下'), (45.55, '压弯'), (46.0, '出手 · 上升'), (m8.SM1, '鸟进月盘 · 慢放'), (m8.tA, '≈ F8m'),
+      (m8.SM3, '收半翅'), (48.9, '俯冲 · 拉广'), (m8.TW, '≈ F8w'), (50.4, '沉入殿'), (m8.TA8, '≈ F8a'), (52.9, '≈ F8r 显影'), (m8.TB8, '≈ F8b'), (57.6, '牵丝 · 抬头')]
 MS = {0: None, 1: ('月倒影', (175, 196, 238)), 2: ('月亮在画内', (238, 243, 255)), 3: ('窗里的月亮', (175, 196, 238))}
 fT = ImageFont.truetype(FM, 38); fS = ImageFont.truetype(FR, 28); fB = ImageFont.truetype(FM, 28)
 fig.text(0.035, 0.286, '构图条（模型直出的灰盒示意，不是概念图；左下是镜头参数，右上是月亮状态）', fontproperties=fmd, fontsize=13, color=TXT, va='bottom')

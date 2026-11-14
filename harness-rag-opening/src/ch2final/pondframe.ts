@@ -397,7 +397,7 @@ export class PondFrame {
     gl.useProgram(this.pCopy.p); gl.uniform1i(this.pCopy.u('uAlpha0'), 0); this.full(this.pCopy, this.bg, [['uSrc', this.hdr.tex]]);
     this.ch.covA = true;
     if (P[1] > this.D.YS - 0.35)                                  // (r30 续 14: cut at the water as it dives in; under it, the water pass draws it)
-      this.ch.drawBird(this.hdr, c, {P, R, MU: r[31]}, {spread: r[32], tv: topView(c, P, R), clip: t > 49.4 ? [this.D.YS, 1] : undefined}, this.birdEnv, this.D.consts.MOON_AIR, this.bg, this.bs, this.rm, 4);
+      this.ch.drawBird(this.hdr, c, {P, R, MU: r[31]}, {spread: r[32], flap: r[33] ?? 0, tv: topView(c, P, R), clip: t > 49.4 ? [this.D.YS, 1] : undefined}, this.birdEnv, this.D.consts.MOON_AIR, this.bg, this.bs, this.rm, 4);
     this.ch.covA = false;
     if (this.dive && t >= 49.5) this.dive.air(this.hdr, c, this.air.depth, t);
     const [bx, by] = project(c, P);

@@ -382,7 +382,7 @@ def frame_hdr(t, ss=1.0, dune=None, verbose=False, cam=None, bird=True):
     RS = draw_trail(hdr, TA, cam, t, k)
     pose, spread = bird_pose(t)
     bs = cv2.GaussianBlur(hdr0, (0, 0), 4 * k); rm = cv2.GaussianBlur(hdr0, (0, 0), 6 * k).mean(-1) / 20.0
-    rig = dict(spread=spread, tv=FC.top_view(cam, pose))
+    rig = dict(spread=spread, flap=float(m8.wing_flap(t)), tv=FC.top_view(cam, pose))      # flap: r31's slow stroke over the top
     if t > 49.4: rig['clip'] = (YS, 1.0)                          # r30 续 14: cut at the water as it dives in
     if bird and float(pose.P[1]) > YS - 0.35: hdr, cov, win = FC.render_bird(cam, pose, rig, FC.ENV['F8m'], hdr, bs, rm, NS=4, light_w=MOON_AIR)
     else: cov = np.zeros(hdr.shape[:2], np.float32)
@@ -471,9 +471,9 @@ def stem_segments(st):
         ln = float(np.linalg.norm(pb - pa)); out.append((pa, pb, float(rr[j]) * 0.95, acc, ln)); acc += ln
     return out
 def row_at(t):
-    """one per-sub-frame row: the lens (pos f r u F at 1920 x 1080), 玄奘's leaf (centre, normal), the bird (P, R, MU, spread)"""
+    """one per-sub-frame row: the lens (pos f r u F at 1920 x 1080), 玄奘's leaf (centre, normal), the bird (P, R, MU, spread, flap)"""
     c = FU.cam_at(t); xc, xn = xz_at(t); pose, spread = bird_pose(t)
-    return [*c.pos, *c.f, *c.r, *c.u, c.F, *xc, *xn, *pose.P, *np.asarray(pose.R).reshape(-1), pose.MU, spread]
+    return [*c.pos, *c.f, *c.r, *c.u, c.F, *xc, *xn, *pose.P, *np.asarray(pose.R).reshape(-1), pose.MU, spread, float(m8.wing_flap(t))]
 def cmd_export():
     """public/ch2final/pond/: pond.json (world, rows, trail, fireflies, constants) + textures"""
     os.makedirs(PUB, exist_ok=True); t0 = time.time()

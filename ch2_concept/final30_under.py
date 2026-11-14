@@ -313,7 +313,8 @@ K_MOON_T = (51.0, 52.9, 54.0, 57.0, 59.2)             # r30 续 6: held to 57.0,
 def k_moon(t): return keyed(t, K_MOON_KEYS, K_MOON_T)
 LANT_H = 0.245                                        # m: on the previz path this draws F8a's lantern (Hl 86 px at 51.0) and F8b's (190 px at 54.0)
 _LK_T = (51.0, 52.9, 54.0)
-_LK = dict(s1=(0.237, 0.57, 0.90), s2=(0.92, 2.45, 3.50), a1=(0.81, 0.77, 0.72), a2=(0.09, 0.10, 0.08), amp=(0.9, 0.85, 0.8))
+_LK = dict(s1=(0.237, 0.57, 0.90), s2=(0.92, 2.45, 3.50), a1=(0.81, 0.77, 0.36), a2=(0.09, 0.10, 0.0), amp=(0.9, 0.85, 0.8))
+# r31: from 54.0 s no wide glow (F8b's warm fog over the whole frame, 3.5 Hl, lifted every dark to L* 21+) and the near one halved
 def keyed(t, vals, ts=_LK_T):
     """piecewise smoothstep between the values at the keyframe times (held outside)"""
     if t <= ts[0]: return float(vals[0])
@@ -567,19 +568,20 @@ from uw9 import STAR02, dvec
 from core import add_star_sprite
 PAGE_T0, PAGE_T1, PAGE_F0, PAGE_F1 = 53.35, 53.9, 56.0, 56.5
 PAGE_Q = [(1150, 140), (1745, 116), (1762, 548), (1162, 540)]       # f9b.py's quad on F8b's screen
-PAGE_Z = [1.02, 1.30, 1.30, 1.02]                     # f9b.py had 1.30 / 1.58: from this lens the 藕's body would cover the page's lower left
+PAGE_Z = [1.30, 1.58, 1.58, 1.30]                     # f9b.py's own (r31: the lens turns to F8b's framing, so the page is clear of the 藕 again)
 def page_assets():
-    """the page (hero8.wiki_page, lit by page_to_hdr) as half floats; its place: F8b's screen quad and depths, unprojected with this
-    film's 54.0 s camera (it stands where F8b's lens stood but looks 19 deg further left: F8b's world place would be off screen)"""
+    """the page (r31: hero8.wiki_page_answer, the answer first, lit by page_to_hdr) as half floats; its place: F8b's screen quad and
+    depths, unprojected with this film's 54.0 s camera (r31: m8's reading turn gives it F8b's framing, so this is F8b's own place)"""
     if 'pg' not in _CTX:
-        from hero8 import wiki_page, page_to_hdr, PAGE_W, PAGE_H
-        img, hl, fn, fy = wiki_page(); pcol, pal, pem = page_to_hdr(img, hl)
+        from hero8 import wiki_page_answer, page_to_hdr, PAGE_W, PAGE_H
+        img, hl, fn, fy, kw, cone, route = wiki_page_answer(); pcol, pal, pem = page_to_hdr(img, hl, v0=0.54, kw=kw)
         q = lambda a: np.asarray(a, np.float32).astype(np.float16).astype(np.float32)
         c54 = cam_at(54.0)
         def unproj(px, py, zd):
             D = c54.ray(np.array(float(px)), np.array(float(py))); return c54.pos + D * (zd / float(D @ c54.f))
         _CTX['pg'] = dict(ca=q(np.dstack([pcol * pal[..., None], pal])), em=q(pem), fn={k: tuple(map(float, v)) for k, v in fn.items()}, W=PAGE_W, H=PAGE_H,
-                          PC3=np.array([unproj(x, y, z) for (x, y), z in zip(PAGE_Q, PAGE_Z)]), top=np.array([unproj(1560 + 40 * j, -80, 2.4) for j in (0, 1, 2)]))
+                          PC3=np.array([unproj(x, y, z) for (x, y), z in zip(PAGE_Q, PAGE_Z)]), top=np.array([unproj(1560 + 40 * j, -80, 2.4) for j in (0, 1, 2)]),
+                          cone=[list(map(float, q)) for q in cone], route={k: [list(map(float, q)) for q in v] for k, v in route.items()})
     return _CTX['pg']
 def page_quad(t):
     """the page's corners at t: a card in 西行's hole lifts out along the face normal and opens to its place (53.35–53.9), stays,
@@ -687,7 +689,7 @@ def page_draw(hdr, cam, tr, t):
     fc = float(smoothstep(53.7, 54.0, t)) * fade                       # the lantern's cone onto the highlighted lines
     if fc > 0.002:
         lc_ = P2(lant_at(t)[0]); hp_ = lambda p: (lambda v: v[:2] / v[2])(Hp @ np.array([p[0], p[1], 1.0]))
-        hlA, hlB = hp_((40, 340)), hp_((720, 400))
+        hlA, hlB = hp_(G['cone'][0]), hp_(G['cone'][1])             # r31: the answer page's lines (was (40, 340), (720, 400))
         cone = poly_mask(np.array([lc_ + np.array([-20, 20]) * k, lc_ + np.array([30, -10]) * k, hlB + np.array([0, -40]) * k, hlB + np.array([0, 60]) * k, hlA + np.array([0, 60]) * k]), H, W)
         hdr += hexlin('#FFD58E') * (gblur(cone, 22 * k + 1) * (0.045 * fc))[..., None]
     # the page itself
@@ -769,11 +771,11 @@ def gold_curves(t):
     """(points, brightness per point, width, piece split s, page fade) per citation silk at t"""
     G = page_assets(); Q, e, fade = page_quad(t); rim = lv_at(t)['rim']; e3 = float(smoothstep(56.0, 56.6, t)); out = []
     for g in gold_geo():
-        j = g['j']; p0 = g['p0']
-        fp = page3(Q, *G['fn'][g['tag']], G)
+        j = g['j']; p0 = g['p0']; rt = G.get('route', {}).get(g['tag'])        # r31: into the footnote tag, round the margins (off the text)
+        fp = page3(Q, *(rt[0] if rt else G['fn'][g['tag']]), G)
         pm = (p0 + fp) / 2 + np.array([0, -0.06, 0]) + face_frame()['u'] * 0.12; top = G['top'][j]
         rise1 = fp + (top - fp) * 0.35 + np.array([0.04 * j, 0.05, 0]); rise2 = fp + (top - fp) * 0.7
-        A = catmull_n([p0, pm, fp]); B = catmull_n([fp, rise1, rise2, top])
+        A = catmull_n([p0, pm, fp]); B = catmull_n([fp] + [page3(Q, *w, G) for w in rt[1:]] + [top] if rt else [fp, rise1, rise2, top])
         Pii, Ltot = resample(np.vstack([A, B[1:]])); sA = float(np.sum(np.linalg.norm(np.diff(A, axis=0), axis=1))) / Ltot
         s = np.linspace(0, 1, SILK_N)
         bi = np.full(SILK_N, keyed(t, (0.22, 0.10), (51.0, 52.9)) + 0.6 * rim)                     # F8a 0.22 -> F8r 0.10 + 0.6 rim
@@ -1493,7 +1495,7 @@ def cmd_export_shade():
     G = page_assets(); tex.append(save_bin('page_ca', G['ca'])); tex.append(save_bin('page_em', G['em']))
     from face8b import WEST
     hw = face_holes()[WEST]; hc = hw['c']; Fq = face_frame()
-    page = dict(W=G['W'], H=G['H'], PC3=G['PC3'].tolist(), top=G['top'].tolist(), fn=G['fn'], T=[PAGE_T0, PAGE_T1, PAGE_F0, PAGE_F1],
+    page = dict(W=G['W'], H=G['H'], PC3=G['PC3'].tolist(), top=G['top'].tolist(), fn=G['fn'], T=[PAGE_T0, PAGE_T1, PAGE_F0, PAGE_F1], cone=G['cone'], route=G['route'],
                 s0=[(tex2w(hc[0] + dx * hw['at'] * 0.6, hc[1] + dy * hw['ar'] * 0.6) + Fq['u'] * 0.01).tolist() for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
                 hq=[tex2w(hc[0] + dx * hw['at'] * 0.9, hc[1] + dy * hw['ar'] * 0.9).tolist() for dx, dy in ((-0.6, -0.8), (0.7, -0.7), (0.8, 0.6), (-0.6, 0.8))],
                 west=tex2w(*hc).tolist())

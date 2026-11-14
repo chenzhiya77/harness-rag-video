@@ -187,8 +187,73 @@ def wiki_page():
     hl = np.asarray(hl.filter(ImageFilter.GaussianBlur(3)), np.float32) / 255.0
     return img, hl, fn, fy
 
-def page_to_hdr(img, hl, lamp_uv=(0.02, -0.30)):
-    """linear page colour lit by the lamp sweep, alpha, emissive highlight"""
+def wiki_page_answer():
+    """r31: the film's page (Ch2Final 53.35-56.5 s), read in ~2 s on a small screen: the answer is the page.  Title and 西行 as
+    wiki_page; the answer sentence 50 px (31) in three lines, 莫贺延碛 alone on the middle one, bold, on a deeper marker that glows
+    (kw); the lines before / after it faint; footnotes as wiki_page.  Returns img, hl, fn, fy (as wiki_page), kw (keyword mask),
+    cone (page px the lantern's cone falls between), route (the gold threads' page px: tag -> points, into the footnote tag and
+    round the bottom / right margins, off the text; final30_under.gold_curves / underfx3)"""
+    img = Image.new('RGBA', (PAGE_W, PAGE_H), (0, 0, 0, 0)); dr = ImageDraw.Draw(img)
+    dr.rounded_rectangle((0, 0, PAGE_W - 1, PAGE_H - 1), radius=26, fill=(247, 237, 214, 255), outline=(206, 180, 132, 255), width=3)
+    hl = Image.new('L', (PAGE_W, PAGE_H), 0); dh = ImageDraw.Draw(hl); kwm = Image.new('L', (PAGE_W, PAGE_H), 0); dk = ImageDraw.Draw(kwm)
+    ink, soft, faint, link = (30, 18, 6, 255), (120, 98, 72, 255), (156, 136, 108, 255), (24, 96, 84, 255)
+    x0 = 62
+    f_t = font(SERIF, 66); f_m = font(SANS_R, 25); f_h = font(SANS_B, 29); f_c = font(SERIF_R, 25); f_a = font(SERIF_M, 50); f_k = font(SERIF, 54)
+    f_s = font(SANS_B, 21); f_f = font(SANS_R, 21); f_tag = font(SANS_M, 22); f_s0 = font(SANS_B, 17)
+    dr.text((x0, 52), '玄奘', font=f_t, fill=ink, anchor='lt')
+    tw = dr.textlength('玄奘', font=f_t)
+    dr.rounded_rectangle((x0 + tw + 22, 70, x0 + tw + 22 + 70, 104), radius=17, fill=(127, 227, 255, 255))
+    dr.text((x0 + tw + 57, 87), '人物', font=f_tag, fill=(8, 40, 52, 255), anchor='mm')
+    dr.text((x0, 140), '唐代高僧 · 别名：唐僧、三藏法师 · 著《大唐西域记》', font=f_m, fill=soft, anchor='lt')
+    dr.line((x0, 186, PAGE_W - x0, 186), fill=(206, 180, 132, 255), width=2)
+    dr.text((x0, 210), '西行', font=f_h, fill=ink, anchor='lt')
+    dr.text((x0, 276), '他从长安出发，经凉州、瓜州西行，夜里偷渡出关。', font=f_c, fill=faint, anchor='ls')
+    fn = {}; sups = []
+    for (yy, parts) in ((346, [('贞观三年，玄奘出', None), ('玉门关', 'link'), ('，', None)]),
+                        (416, [('独涉', None), ('莫贺延碛', 'kw'), ('#07', 'sup'), ('，', None)]),
+                        (486, [('四夜五日滴水未进', None), ('#02', 'sup'), ('，几近渴死。', None)])):
+        x = x_start = x0
+        for (txt, kind) in parts:
+            if kind == 'sup':
+                w = dr.textlength(txt, font=f_s) + 8
+                dr.rounded_rectangle((x + 3, yy - 52, x + w + 1, yy - 26), radius=6, fill=(255, 196, 107, 255))
+                dr.text((x + 3 + (w - 2) / 2, yy - 39), txt, font=f_s, fill=(90, 50, 8, 255), anchor='mm')
+                fn[txt] = (x + w / 2, yy - 39); sups.append((x + 2, yy - 53, x + w + 2, yy - 25)); x += w + 3
+                continue
+            f_ = f_k if kind == 'kw' else f_a; w = dr.textlength(txt, font=f_)
+            dr.text((x, yy), txt, font=f_, fill=link if kind == 'link' else ink, anchor='ls')
+            if kind == 'link': dr.line((x, yy + 7, x + w, yy + 7), fill=(24, 96, 84, 190), width=3)
+            if kind == 'kw':
+                dr.line((x, yy + 9, x + w, yy + 9), fill=(214, 128, 24, 255), width=5)
+                dk.rounded_rectangle((x - 8, yy - 56, x + w + 8, yy + 16), radius=10, fill=255)
+            x += w
+        dh.rounded_rectangle((x_start - 12, yy - 54, x + 12, yy + 16), radius=10, fill=255)
+    for r_ in sups: dh.rounded_rectangle(r_, radius=6, fill=0); dk.rounded_rectangle(r_, radius=6, fill=0)
+    dr.text((x0, 540), '第五夜，老马寻到一处水草，他才活了下来，随后抵达伊吾。', font=f_c, fill=faint, anchor='ls')
+    dr.line((x0, 572, PAGE_W - x0, 572), fill=(206, 180, 132, 200), width=1)
+    fy = {}
+    for j, (k, txt) in enumerate((('#07', '三藏法师独涉莫贺延碛，长八百余里，古曰沙河'), ('#02', '出玉门关后，玄奘独行穿越莫贺延碛，四夜五日滴水未进'))):
+        yy = 610 + j * 40
+        dr.rounded_rectangle((x0, yy - 13, x0 + 50, yy + 13), radius=5, fill=(255, 196, 107, 255))
+        dr.text((x0 + 25, yy), k, font=f_s0, fill=(90, 50, 8, 255), anchor='mm')
+        dr.text((x0 + 64, yy), txt, font=f_f, fill=soft, anchor='lm')
+        fy[k] = (x0, yy)
+    a = np.asarray(img).astype(np.float32)
+    n = cv2.resize(fbm_tile(256, 2.4, 61, kmin=3), (PAGE_W, PAGE_H))
+    paper = (a[..., 0] > 200) & (a[..., 1] > 190)
+    for ch in range(3): a[..., ch] = np.where(paper, a[..., ch] * (0.96 + 0.035 * np.tanh(n)), a[..., ch])
+    img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    hl = np.asarray(hl.filter(ImageFilter.GaussianBlur(3)), np.float32) / 255.0
+    kw = np.asarray(kwm.filter(ImageFilter.GaussianBlur(4)), np.float32) / 255.0
+    # the gold threads plug into the footnote tags and run round the page's bottom and right margins to the stars, off the text:
+    # #07 (top 1640 px) outside, #02 (1600 px) inside, so they do not cross
+    route = {'#07': [(62, 610), (24, 614), (24, 704), (500, 704), (978, 704), (978, 360), (978, 14)],
+             '#02': [(62, 650), (42, 654), (42, 688), (500, 688), (962, 688), (962, 360), (962, 30)]}
+    return img, hl, fn, fy, kw, [(40, 330), (760, 450)], route
+
+def page_to_hdr(img, hl, lamp_uv=(0.02, -0.30), v0=0.53, kw=None):
+    """linear page colour lit by the lamp sweep, alpha, emissive highlight (r31: v0 = the sweep's row, kw = a keyword marked
+    deeper and glowing more, for wiki_page_answer)"""
     a = np.asarray(img).astype(np.float32) / 255.0
     col = a[..., :3] ** 2.2; al = a[..., 3]
     h, w = al.shape
@@ -197,7 +262,7 @@ def page_to_hdr(img, hl, lamp_uv=(0.02, -0.30)):
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     u, v = xx / w, yy / h
     # the lamp's light sweeps along the highlighted lines (moving left -> right)
-    band = np.exp(-((v - 0.53) / 0.13) ** 2) * (0.35 + 0.65 * smoothstep(-0.1, 0.55, u)) * (1 - 0.6 * smoothstep(0.75, 1.05, u))
+    band = np.exp(-((v - v0) / 0.13) ** 2) * (0.35 + 0.65 * smoothstep(-0.1, 0.55, u)) * (1 - 0.6 * smoothstep(0.75, 1.05, u))
     dl = np.hypot(u - lamp_uv[0], (v - lamp_uv[1]) * 0.72)
     fall = 1 / (1 + (dl / 0.7) ** 2)
     light = 0.20 + 0.30 * fall + 0.38 * band
@@ -205,6 +270,10 @@ def page_to_hdr(img, hl, lamp_uv=(0.02, -0.30)):
     hp = hl * paper
     lit = lit * (1 - hp[..., None]) + hexlin('#FFC870') * (0.55 * (0.6 + 0.4 * band))[..., None] * hp[..., None]
     em = hexlin('#FFC46B') * (hp * (0.10 + 0.25 * band))[..., None]
+    if kw is not None:
+        kp = kw * paper
+        lit = lit * (1 - kp[..., None]) + hexlin('#FFAE45') * 0.62 * kp[..., None]
+        em = em + hexlin('#FFB54F') * (0.30 * kp)[..., None]
     return lit.astype(np.float32), al.astype(np.float32), em.astype(np.float32)
 
 # ---------------------------------------------------------------- 马灯 in an air bubble

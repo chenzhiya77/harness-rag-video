@@ -59,7 +59,7 @@ for a, b, lab in m8.PH:
     axph.axvspan(a, b, 0.08, 0.92, color=c, alpha=0.2, lw=0)
     axph.text((a + b) / 2, 0.5, lab2, fontproperties=fmd, fontsize=10 if '\n' not in lab2 else 7.8, color=c, ha='center', va='center', linespacing=0.95)
 axph.text(XL - 0.1, 0.5, '阶段', fontproperties=fmd, fontsize=11, color=TXT, ha='right', va='center')
-LN = [(40.0, 48.1, '28 mm · vfov 40°（接 F7，不变焦）', CYAN), (48.1, m8.TW, '28→10 拉广', AMBER), (m8.TW, m8.TA8, '10 → 13', '#58B7CC'),
+LN = [(40.0, m8.SM3, '28 mm · vfov 40°（接 F7，不变焦）', CYAN), (m8.SM3, m8.TW, '28→10 拉广', AMBER), (m8.TW, m8.TA8, '10 → 13', '#58B7CC'),
       (m8.TA8, m8.TB8, '13 → 22 mm（慢慢收窄）', '#6FA8DC'), (m8.TB8, 58.0, '22 mm', AMBER)]
 for a, b, lab, c in LN:
     axln.axvspan(a, b, 0.1, 0.9, color=c, alpha=0.18, lw=0)
@@ -75,8 +75,8 @@ axmo.text(54.4, 0.5, '— 看不到月亮（贴着泥面读）', fontproperties=
 axmo.text(XL - 0.1, 0.5, '月亮', fontproperties=fmd, fontsize=11, color=TXT, ha='right', va='center')
 slv = m8.slow(t); axsl.fill_between(t, 0.1, 0.1 + 0.8 * (1 - slv) / (1 - m8.SLO), color=MOONC, alpha=0.25, lw=0)
 axsl.text((m8.SM1 + m8.SM2) / 2, 0.5, '0.2×', fontproperties=fmd, fontsize=10, color=MOONC, ha='center', va='center')
-axsl.text(m8.SM0 - 0.1, 0.5, '46.2 起减速', fontproperties=fr, fontsize=9, color=DIM, ha='right', va='center')
-axsl.text(m8.SM3 + 0.1, 0.5, '48.1 回到 1×', fontproperties=fr, fontsize=9, color=DIM, ha='left', va='center')
+axsl.text(m8.SM0 - 0.1, 0.5, '%.2f 起减速' % m8.SM0, fontproperties=fr, fontsize=9, color=DIM, ha='right', va='center')
+axsl.text(m8.SM3 + 0.1, 0.5, '%.1f 回到 1×' % m8.SM3, fontproperties=fr, fontsize=9, color=DIM, ha='left', va='center')
 axsl.text(XL - 0.1, 0.5, '慢放', fontproperties=fmd, fontsize=11, color=TXT, ha='right', va='center')
 
 axp = mkax(0.452, 0.19); axh = mkax(0.305, 0.138); axv = mkax(0.178, 0.118); axs = mkax(0.05, 0.118)
@@ -147,12 +147,12 @@ axv.plot(t, cv, color=TXT, lw=2.3, label='镜头')
 axv.plot(t[air & (t >= m8.TL)], bv[air & (t >= m8.TL)], color=GOLD, lw=1.8, ls=(0, (5, 3)), label='鸟')
 axv.plot(t[~air], bv[~air], color=FISH, lw=1.8, ls=(0, (5, 3)), label='鱼')
 im_ = int(np.argmax(cv)); ann(axv, (t[im_], cv[im_]), (42.4, 10.6), '摆下来最快 %.1f m/s' % cv[im_], ha='center')
-ann(axv, (46.0, bv[iat(46.0)]), (44.6, 11.6), '出手 %.1f m/s（仰 %.0f°）' % (math.hypot(m8.VS0, m8.VY0), math.degrees(math.atan2(m8.VY0, m8.VS0))), c=GOLD, ha='center')
+ann(axv, (46.0, bv[iat(46.0)]), (44.15, 11.6), '出手 %.1f m/s（仰 %.0f°）' % (math.hypot(m8.VS0, m8.VY0), math.degrees(math.atan2(m8.VY0, m8.VS0))), c=GOLD, ha='center')
 ann(axv, (46.9, bv[iat(46.9)]), (45.05, 2.2), '慢放：屏幕上 ≈%.1f m/s\n（故事里 ≈%.0f m/s）' % (bv[iat(47.1)], bv[iat(47.1)] / float(np.atleast_1d(m8.slow(47.1))[0])), c=GOLD, ha='center', fs=9.8)
 ib = int(np.argmax(bv * (t < m8.TENT))); ann(axv, (t[ib], bv[ib]), (50.0, 12.2), '入水 %.1f m/s，0.2 s 内被水刹到 ≈%.1f m/s' % (bv[ib], bv[iat(m8.TENT + 0.2)]), c=GOLD, ha='left')
 ann(axv, (49.45, cv[iat(49.45)]), (50.2, 8.6), '镜头 49.3–49.5 刹在水面', ha='left', fs=9.8)
 _r = (t > m8.TP1) & (t < m8.tA); _f = (t > m8.tA) & (t < m8.TW); i_r = int(np.argmax(cv * _r)); i_f = int(np.argmax(cv * _f))
-ann(axv, (t[i_r], cv[i_r]), (47.18, 12.2), '镜头后撤 ≈%.1f m\n47.3 停住掉头' % np.linalg.norm(np.diff(C[_r], axis=0), axis=1).sum(), ha='right', fs=9.8)
+ann(axv, (t[i_r], cv[i_r]), (47.35, 12.2), '镜头后撤 ≈%.1f m\n47.3 横移着掉头（不停）' % np.linalg.norm(np.diff(C[_r], axis=0), axis=1).sum(), ha='right', fs=9.8)
 ann(axv, (t[i_f], cv[i_f]), (48.8, 12.2), '前推 ≈%.1f m\n最快 %.1f m/s' % (np.linalg.norm(np.diff(C[_f], axis=0), axis=1).sum(), cv[i_f]), ha='center', fs=9.8)
 ann(axv, (52.0, cv[iat(52.0)]), (52.6, 6.0), '贴茎下移 ≈2.4 m/s', ha='left', fs=9.8)
 axv.set_ylim(0, 14); axv.set_yticks([0, 4, 8, 12]); axv.set_yticklabels(['0', '4', '8', '12'])

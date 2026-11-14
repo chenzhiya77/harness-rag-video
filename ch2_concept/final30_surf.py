@@ -34,7 +34,9 @@ CLEAR_PAD, CLEAR_H = 0.5, 1.0                        # m: no floating pad within
 
 
 def lane():
-    return np.array([FU.cam_at(t).pos for t in np.arange(T_AIR0, 49.85, 1 / 30.0)])
+    """the air lens path the pads / standing leaves are cleared along: v7's (r31: the lens drifts sideways at the apex now, by up
+    to ~0.5 m; clearing along the new path would keep one more standing leaf and change the hall's layout)"""
+    return FU.sl2uw(m8.cam_pos(np.arange(T_AIR0, 49.85, 1 / 30.0), drift=False))
 def lane_uw():
     return np.array([FU.cam_at(t).pos for t in np.arange(49.85, FU.T_END + 1e-9, 1 / 60.0)])
 def bird_arc():
@@ -61,7 +63,8 @@ def world_pond(seed=7):
     HW = FU.world_from_previz(surf=False)            # the hall came first: its pads' turn (rot) and 玄奘's stalk stay as they were there
     rot_hall = {l['idx']: l['rot'] for l in HW['leaves']}
     xst_hall = [s for s in HW['stems'] if s.get('name') == '玄奘'][0]
-    TS_ = np.arange(48.0, 49.86, 1 / 120.0); CD = np.array([FU.cam_at(t).pos for t in TS_]); CD = CD[(CD[:, 1] - YS > 0) & (CD[:, 1] - YS < CLEAR_H)]
+    TS_ = np.arange(48.0, 49.86, 1 / 120.0); CD = FU.sl2uw(m8.cam_pos(TS_, drift=False));   # (r31: v7's path, as lane())
+    CD = CD[(CD[:, 1] - YS > 0) & (CD[:, 1] - YS < CLEAR_H)]
     cleared = []
     leaves, stand, stems, flowers = [], [], [], []
     for i in range(n):

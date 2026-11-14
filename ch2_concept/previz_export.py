@@ -674,9 +674,24 @@ LS8, LY8 = M8.leaf_top(ts8); LC8 = M8.leaf_c(ts8)
 TH8 = np.arctan(0.35 * (M8.LEAF_H - LY8) / 0.62 + 0.12 * sstep(43.6, 45.0, ts8))
 leaf8 = [r4(w8(LC8[k])) + [round(float(TH8[k]), 5)] for k in range(len(ts8))]
 # bird -> fish: position from m8; body along the story-time velocity (banked by the lift a - g), spread as sketch8
+# r31: the attitude is worked out on the un-turned path and turned with the lens afterwards (m8.read_turn), so the fish does not
+# face the sideways slide the reading turn gives it in the world
 B8 = M8.bird_pos(ts8); TAU8 = M8.tau(ts8); hS = 0.004
-Bm, Bp = M8.bird_pos(M8.untau(TAU8 - hS)), M8.bird_pos(M8.untau(TAU8 + hS))
+Bm, Bp = M8.bird_pos(M8.untau(TAU8 - hS), turn=False), M8.bird_pos(M8.untau(TAU8 + hS), turn=False)
 V8s = (Bp - Bm) / (2 * hS)
+# r31「慢而不停」: over the top the velocity turns ~260 deg per second of story time (~50 deg/s on screen even at 0.2x), and a
+# body that follows it like a weathervane pivots on the spot while it hardly moves.  Near the apex the target is the velocity
+# direction averaged over +-SIG_ATT of story time (zero phase: level at the apex, as F8m), blended in by WA_ATT round TA
+SIG_ATT, WA_ATT = 0.25, 0.45
+_tg8 = np.arange(float(M8.tau(M8.TL)) + 0.02, float(M8.tau(M8.TENT)) - 0.02, 0.002)
+_dg8 = M8.bird_pos(M8.untau(_tg8 + hS), turn=False) - M8.bird_pos(M8.untau(_tg8 - hS), turn=False)
+_dg8 = _dg8 / np.linalg.norm(_dg8, axis=1, keepdims=True)
+def att_target(T, d_raw):
+    """the body's target direction (s, l, y) at story time T, from the raw velocity direction d_raw"""
+    wa = math.exp(-((T - M8.TA) / WA_ATT) ** 4)
+    if wa < 1e-4: return d_raw
+    g = np.exp(-0.5 * ((_tg8 - T) / SIG_ATT) ** 2); d_s = (g[:, None] * _dg8).sum(0); d_s = d_s / np.linalg.norm(d_s)
+    d = (1 - wa) * d_raw + wa * d_s; return d / np.linalg.norm(d)
 fb40 = np.array(bird_rows[-1][3:6]); psi40 = math.atan2(fb40 @ LW8, fb40 @ SW8)
 psiJ = math.atan2(M8.JD[1], M8.JD[0]); dpsi = (psiJ - psi40 + math.pi) % (2 * math.pi) - math.pi   # shortest turn
 LAUNCH8 = nrm(v8([M8.VS0 * M8.JD[0], M8.VS0 * M8.JD[1], M8.VY0]))
@@ -690,7 +705,8 @@ for k, t in enumerate(ts8):
         wl = 0.5 * float(sstep(M8.TP1, M8.TL, t))                     # the rebound already pitches it toward the launch
         fb = nrm((1 - wl) * fb + wl * LAUNCH8)
     else:
-        uw_ = t > M8.TENT; v = v8(V8s[k]); sp_ = np.linalg.norm(v)
+        uw_ = t > M8.TENT; sp_ = np.linalg.norm(V8s[k])
+        v = v8(V8s[k] if uw_ or sp_ < 1e-9 else att_target(float(TAU8[k]), V8s[k] / sp_) * sp_)
         tgt = v / sp_ if sp_ > (0.08 if uw_ else 0.15) else prev_f
         fb = nrm(prev_f + (tgt - prev_f) * (1 - math.exp(-(1 / FPS_S) / (0.18 if uw_ else 0.035))))
         up_p = UP8 - np.dot(UP8, fb) * fb      # v7: one arc in one vertical plane -> no bank (the v6 wing-over is gone)
@@ -701,7 +717,11 @@ for k, t in enumerate(ts8):
     else: spread = (1.0 - 0.65 * float(sstep(M8.SM2, M8.SM3, t))) * (1.0 - float(sstep(49.0, 49.35, t)))   # v7: half-fold, then tuck
     bscale = 1.0 - float(sstep(49.60, 49.78, t)); fscale = float(sstep(49.95, 50.20, t))
     dors = dors - np.dot(dors, fb) * fb; rgt = nrm(np.cross(dors, fb)); dors = np.cross(fb, rgt)
-    bird_rows.append(r4(w8(B8[k])) + r4([*fb, *dors], 5) + [round(spread, 4), round(bscale, 4), round(fscale, 4)])
+    fo, do = fb, dors
+    if M8.read_w(t) > 0:                      # r31: the fish turns with the lens (world vectors -> (s, l, y) -> turned -> world)
+        tw_ = lambda q: v8(M8.read_turn(np.array([[q @ SW8, q @ LW8, q[1]]]), t, point=False)[0])
+        fo, do = tw_(fb), tw_(dors)
+    bird_rows.append(r4(w8(B8[k])) + r4([*fo, *do], 5) + [round(spread, 4), round(bscale, 4), round(fscale, 4)])
 for row in bird_rows[:len(ts)]: row.append(0.0)                       # 12th value: fish scale (0 before 40 s)
 # continuity at 40.0 (last 26–40 row vs first m8 row, 1/60 s later)
 _c0, _c1 = np.array(cam_rows[len(ts) - 1]), np.array(cam_rows[len(ts)])
@@ -711,7 +731,7 @@ print('v6 seam 40.0: cam v %s -> %s m/s, quat dot %.6f, vfov %.2f -> %.2f' % (np
       abs(float(np.dot(_c0[3:7], _c1[3:7]))), _c0[7], _c1[7]))
 # under water: other stems (the hall's pillars), other 藕 on the mud, 玄奘's 藕 + cut face, moon shafts, 牵丝, #02 / #07
 LSm, LLm = M8.world2sl(LX * U_, LZ * U_)
-_tc = np.arange(49.80, T8 + 1e-9, 1 / 240); _CP = M8.cam_pos(_tc); _FP = M8.bird_pos(np.arange(M8.TENT, T8 + 1e-9, 1 / 240))
+_tc = np.arange(49.80, T8 + 1e-9, 1 / 240); _CP = M8.cam_pos(_tc); _FP = M8.bird_pos(np.arange(M8.TENT, T8 + 1e-9, 1 / 240), turn=False)   # r31: the hall's layout as v7's
 def _seg_min(P0, P1, Q):                      # min distance from points Q to the segment P0 P1
     d = P1 - P0; a = np.clip(((Q - P0) @ d) / (d @ d), 0, 1); return float(np.min(np.linalg.norm(Q - (P0 + a[:, None] * d), axis=1)))
 iXZ = int(np.argmin(dT))
@@ -742,12 +762,13 @@ for dl, ds in ((-0.25, 1.4), (0.3, 2.3)):
     threads.append(r4(w8(P0), 3) + r4(w8(P1), 3)); stars.append(r4(v8(nrm(P1 - P0)), 5))
 # 马灯 (the LLM): follows in at F8a, comes close for the reading (F8b), rises with the camera at the end
 def _bp(t, x, y, d):
-    c = M8.Cam(t); D = c.f + ((x - 0.5) * c.W / c.F) * c.r - ((y - 0.5) * c.H / c.F) * c.u; return c.pos + d * nrm(D)
+    c = M8.Cam(t, turn=False); D = c.f + ((x - 0.5) * c.W / c.F) * c.r - ((y - 0.5) * c.H / c.F) * c.u; return c.pos + d * nrm(D)
 LA, LB = _bp(M8.TA8, 0.32, 0.21, 2.0), _bp(M8.TB8, 0.44, 0.11, 1.45)
 LK = [(50.40, LA + [0.35, 0.25, 1.55]), (M8.TA8, LA), (52.4, LA + (LB - LA) * 0.55 + [0, 0, 0.25]), (M8.TB8, LB),
       (56.0, LB + [0.05, 0.0, 0.05]), (T8, LB + [0.35, 0.1, 0.85])]
 _lt = [k[0] for k in LK]; _lp = np.array([k[1] for k in LK])
-lant = [r4(w8([float(M8.pchip(_lt, _lp[:, j], [t])[0]) for j in range(3)]), 3) + [round(float(sstep(50.4, 50.95, t)), 3)] for t in ts8]
+lant = [r4(w8(M8.read_turn(np.array([[float(M8.pchip(_lt, _lp[:, j], [t])[0]) for j in range(3)]]), t)[0]), 3)   # r31: turns with the lens
+        + [round(float(sstep(50.4, 50.95, t)), 3)] for t in ts8]
 # HUD model (10 Hz): camera height / speed, subject height / distance / share of the frame width
 _k10 = np.arange(0, len(ts8) + 1, 6); _t10 = np.concatenate([[TE], ts8])[_k10]
 _C = np.concatenate([[M8.cam_pos(np.array([TE]))[0]], C8]); _B = np.concatenate([[M8.bird_pos(np.array([TE]))[0]], B8])
