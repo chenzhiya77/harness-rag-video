@@ -11,6 +11,7 @@
 ## 主线改动
 
 - 2026-10-25：补绘马眼 blink / happy（`assets/horse-head/draw_eye_states.py` 生成），源包只有 normal / surprised；manifest 的 `eyeStates` 增加两态，`horse-upper/motion/rig.py` 按状态出眼层，`scripts/export_mascot.py` 导出四态。原 6 个马头分件未改。
+- 2026-10-25：新增 `assets/horse-legs/idle_preview.py` 站立待机预览（8 秒循环，复用现有分件与腿 / 脖子 rig；产物写主线 `harness-rag-opening/out/`，不写快照 `out/`，也不改运行时导出）。
 
 ## 内容
 
@@ -20,7 +21,7 @@ assets/
   horse-head/       8 个马头分件（6 源件 + 2 主线补绘眼态） + manifest/assemble/draw_eye_states
   horse-upper/      2 个上半身源件 + placements/assemble + motion（rig/preview/mane）
   horse-saddle/     马鞍源件 + manifest
-  horse-legs/       腿/尾的生成与装配脚本（11 个 .py）
+  horse-legs/       腿/尾的生成与装配脚本（12 个 .py）
 out/
   horse-legs/       12 条腿 + 尾巴的生成件 + pieces.json
 ```
