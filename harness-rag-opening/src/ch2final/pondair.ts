@@ -537,10 +537,13 @@ export class PondAir {
     const A = new PondAir(gl, W, H, D, tx, cpu.rows, dn); (A as any).trailP = cpu.trail;
     return A;
   }
+  /** r32 m32: rewrites the bird's columns (P 19–21, R 22–30) before the leap; unset = the rows as exported */
+  birdOv: ((t: number, r: number[]) => number[]) | null = null;
   /** the per-sub-frame row (1920 Hz: the sub-frames land on it) */
   row(t: number) {
     const D = this.D, i = Math.min(Math.max(Math.round(t * D.row_hz) - D.row_i0, 0), this.rows.length / D.row_w - 1);
-    return Array.from(this.rows.subarray(i * D.row_w, (i + 1) * D.row_w));
+    const r = Array.from(this.rows.subarray(i * D.row_w, (i + 1) * D.row_w));
+    return this.birdOv ? this.birdOv(t, r) : r;
   }
   cam(r: number[]): CamP {
     const s = this.H / 1080;

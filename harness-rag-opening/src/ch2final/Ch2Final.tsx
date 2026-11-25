@@ -34,16 +34,22 @@ import {Dive} from './dive';
 import {HalfFrame} from './halfframe';
 import {CLOUD_T0, CLOUD_T1, CloudFrame} from './cloudframe';
 import {WELL_T0, WELL_T1, WellFrame} from './wellframe';
+import {standOverride, topRiderOverride} from '../ch2r32/m32';
+import {s4RowOverride, s9CamOverride, s9Glyphs, s9Sweep} from '../ch2r32/reads';
 
 export const FINAL_T0 = 6.0;
 export const FINAL_T1 = 62.2;
 export const FINAL_FPS = 60;
 const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
 
-export const Ch2Final: React.FC<{grain?: boolean; dbg?: string}> = ({grain = true, dbg = ''}) => {
+/** time（第 32 轮）：直接给章节时间（重排的 animatic 用，Ch2Animatic32）；不传就是 帧号 = (t − 6) × 60，和原来逐像素一样
+ *  m32（第 32 轮 · 30 s 出云俯冲的运动块面）：出云俯冲换成 m32.json 的镜头和鸟、几层碎云，S7 站着朝西、起跳前下蹲；不传和原来逐像素一样 */
+export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m32?: boolean | string; s8?: number; reads?: boolean}> = ({grain = true, dbg = '', time, m32 = false, s8 = 0, reads = false}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
-  const t = FINAL_T0 + frame / fps;
+  const t = time ?? FINAL_T0 + frame / fps;
+  // the grain's seed: the chapter frame as before; on a re-timed clock the composition's own frame (so slow stretches don't hold the grain)
+  const seed60 = time === undefined ? Math.round(t * 60) : frame;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const nebRef = useRef<Nebula | null>(null);
   const underRef = useRef<UnderFrame | null>(null);
@@ -89,7 +95,38 @@ export const Ch2Final: React.FC<{grain?: boolean; dbg?: string}> = ({grain = tru
       const dive = await Dive.load(gl, width, height, staticFile);
       pondRef.current.dive = dive; underRef.current.dive = dive;
       halfRef.current = new HalfFrame(pondRef.current, underRef.current, dive);
-      cloudRef.current = await CloudFrame.load(gl, width, height, staticFile, pondRef.current.ch);
+      cloudRef.current = await CloudFrame.load(gl, width, height, staticFile, pondRef.current.ch, m32 ? {m32} : undefined);
+      const M = cloudRef.current.m32;
+      if (M) {                                                          // r32 m32: the stand facing the launch, the crouch before the press
+        const top = topRef.current, air = pondRef.current.air;
+        const stand = standOverride((tt) => top.row(tt), 31, 34, M.stand);
+        top.birdOv = M.top ? topRiderOverride(stand, M.top) : stand;    // rider: the top-down stretch also takes the lens and the flying bird
+        if (M.top) top.riderGlow = {env: cloudRef.current.D.bird_env, t: [35.55, 36.35]};   // and the bird keeps its glow until it lands
+        air.birdOv = standOverride((tt) => air.row(tt), 19, 22, M.stand);
+      }
+      if (s8) {                                                         // r32 第 11 步 (s8 = 50 | 70 mm): S8 with force (ch2_concept/m32_s8.py)
+        const S8 = await fetch(staticFile('ch2final/pond/s8f.json')).then((r) => r.json());
+        const buf = await fetch(staticFile('ch2final/pond/' + S8.variants[String(s8)])).then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const air = pondRef.current.air, top = topRef.current, prev = top.birdOv;
+        air.rows = new Float32Array(buf);                               // the pose, the wings, the lens and its aim, 45.0–49.5 s
+        pondRef.current.s8 = S8; dive.boost = S8.boost; dive.flash = S8.flash;
+        top.birdOv = (tt: number, r: number[]) => {                     // the top-down stretch crossfades into the air until 45.5 s: same bird in both
+          const o = prev ? prev(tt, r) : r;
+          if (tt < 45.0 - 1e-9 || tt > 45.5 + 1e-6) return o;
+          const a = air.row(tt), q = o.slice();
+          for (let i = 0; i < 12; i++) q[31 + i] = a[19 + i];          // P 31–33, R 34–42 <- the air's P 19–21, R 22–30
+          q[44] = a[32];                                                // spread
+          return q;
+        };
+      }
+      if (reads) {                                                      // r32 reads (src/ch2r32/reads.ts): S4's card and S9's page no longer sit still
+        const neb = nebRef.current!, hd = (neb as unknown as {ui: {D: {p02: number[]}} | null}).ui;
+        if (hd) neb.rowOv = s4RowOverride(hd.D.p02);
+        const und = underRef.current!, fx3 = und.fx3, PG = fx3.D.page;
+        fx3.s9 = s9Sweep;
+        und.camOv = s9CamOverride([0, 1, 2].map((i) => (PG.PC3[0][i] + PG.PC3[1][i] + PG.PC3[2][i] + PG.PC3[3][i]) / 4));
+        und.s9glyphs = (tt, c) => s9Glyphs(tt, fx3.pageQuad(tt)[0], PG.W, PG.H, PG.west, c.pos);
+      }
       wellRef.current = await WellFrame.load(gl, width, height, staticFile, pondRef.current.ch);
       setReady(true);
       continueRender(loadHandle);
@@ -121,18 +158,18 @@ export const Ch2Final: React.FC<{grain?: boolean; dbg?: string}> = ({grain = tru
     } else if (inRet && retRef.current) {
       retRef.current.render(t, grain, frame);
     } else if (inHalf && halfRef.current) {
-      halfRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+      halfRef.current.render(t, grain, seed60, dbg.includes('mb1') ? 1 : 0);
     } else if (inWell && wellRef.current) {
-      wellRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+      wellRef.current.render(t, grain, seed60, dbg.includes('mb1') ? 1 : 0);
     } else if (inCloud && cloudRef.current && cloudXF > 0 && topRef.current) {
-      const cl = cloudRef.current, nsub = dbg.includes('mb1') ? 1 : 0, seed = Math.round(t * 60);
+      const cl = cloudRef.current, nsub = dbg.includes('mb1') ? 1 : 0, seed = seed60;
       topRef.current.render(t, grain, seed, nsub, {draw: (out) => cl.render(t, grain, seed, nsub, out), w: cloudXF});
     } else if (inCloud && cloudRef.current) {
-      cloudRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+      cloudRef.current.render(t, grain, seed60, dbg.includes('mb1') ? 1 : 0);
     } else if (inTop && topRef.current) {
-      topRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+      topRef.current.render(t, grain, seed60, dbg.includes('mb1') ? 1 : 0);
     } else if (inPond && pondRef.current) {
-      pondRef.current.render(t, grain, Math.round(t * 60), dbg.includes('mb1') ? 1 : 0);
+      pondRef.current.render(t, grain, seed60, dbg.includes('mb1') ? 1 : 0);
     } else {
       const gl = neb.gl;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);

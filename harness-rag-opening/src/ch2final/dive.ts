@@ -150,8 +150,13 @@ precision highp float;
 out vec4 o;
 void main() { o = vec4(0.0); }`;
 type Inst = number[];
+/** r32 第 11 步 (s8f.json, ch2_concept/m32_s8.py): the splash scaled up (heights, speeds, radii) and the flash at the contact; unset = as exported */
+export interface S8Boost {wall: number; jets: number; drops_v: number; drops_h: number; drop_r: number; ring: number; crown_r: number; tau_max: number; amp?: number}
+export interface S8Flash {t0: number; core: number; core_tau: number; halo: number; halo_tau: number}
 
 export class Dive {
+  boost: S8Boost | null = null;
+  flash: S8Flash | null = null;
   gl: GL; D: DiveData; W: number; H: number; atlas: WebGLTexture; P: Record<string, Prog> = {}; vao: WebGLVertexArrayObject; ivao: WebGLVertexArrayObject; ibuf: WebGLBuffer;
   A!: Target; B!: Target; C!: Target; t1!: Target; b1!: Target; b2!: Target; b3!: Target; tmp!: Target; bs!: Target; rm!: Target;
   private constructor(gl: GL, W: number, H: number, D: DiveData, atlas: TexImageSource) {
@@ -221,11 +226,12 @@ export class Dive {
   }
   // ---------------------------------------------------------------- the air pass (final30_dive.air_extras), after the bird
   air(dst: Target, c: CamU, depth: WebGLTexture, t: number) {
-    const D = this.D, tau = t - D.T_HIT, {W, H} = this, k = W / 1920, gl = this.gl;
-    if (tau < 0 || tau > 1.2) return;
+    const D = this.D, tau = t - D.T_HIT, {W, H} = this, k = W / 1920, gl = this.gl, Bo = this.boost;
+    if (tau < 0 || tau > (Bo ? Bo.tau_max : 1.2)) return;
     const E = D.E, Y = [0, 1, 0], ppm = c.F / dist(E, c.pos), P2 = (p: number[]) => proj(c, W, H, p);
+    const kA = Bo ? Bo.amp ?? 1 : 1, kW = Bo ? Bo.wall : 1, kJ = Bo ? Bo.jets : 1, kV = Bo ? Bo.drops_v : 1, kH = Bo ? Bo.drops_h : 1, kR = Bo ? Bo.drop_r : 1, kG = Bo ? Bo.ring : 1, kC = Bo ? Bo.crown_r : 1;
     // ripples
-    const rr = D.rings.filter(([b]) => tau > b).map(([b, a]) => [0.06 + 0.55 * (tau - b), a * Math.exp(-(tau - b) / 0.45) * sstep(0.0, 0.03, tau - b)]);
+    const rr = D.rings.filter(([b]) => tau > b).map(([b, a]) => [(0.06 + 0.55 * (tau - b)) * kG, a * Math.exp(-(tau - b) / 0.45) * sstep(0.0, 0.03, tau - b)]);
     if (rr.length) {
       const toC = [c.pos[0] - E[0], 0, c.pos[2] - E[2]], ln = Math.hypot(toC[0], toC[2]); toC[0] /= ln; toC[2] /= ln;
       const mz = [D.MOON_AIR[0], 0, D.MOON_AIR[2]], lm = Math.hypot(mz[0], mz[2]); mz[0] /= lm; mz[2] /= lm;
@@ -240,10 +246,10 @@ export class Dive {
     }
     // the crown: the thin wall, the columns, the beads
     this.clear(this.A); const AL: Inst[] = [], EM: Inst[] = [];
-    const wenv = Math.sin(Math.PI * Math.min(Math.max(tau / D.WALL_T, 0), 1));
+    const wenv = Math.sin(Math.PI * Math.min(Math.max(tau / (D.WALL_T * Math.sqrt(kW)), 0), 1));      // (a taller wall takes longer: t ~ sqrt(h))
     if (wenv > 0.01) {
       D.wall.th.forEach((t_, i) => {
-        const o = [Math.cos(t_), 0, Math.sin(t_)], rb = 0.058 * D.CS * (1 + 1.2 * tau), h_ = D.wall.hw[i] * wenv;
+        const o = [Math.cos(t_), 0, Math.sin(t_)], rb = 0.058 * D.CS * kC * (1 + 1.2 * tau), h_ = D.wall.hw[i] * kW * wenv;
         let last: number[] = [0, 0];
         for (let j = 0; j < 8; j++) {
           const s_ = j / 7, q = P2([E[0] + o[0] * rb + o[0] * 0.012 * s_, E[1] + h_ * s_, E[2] + o[2] * rb + o[2] * 0.012 * s_]);
@@ -254,7 +260,8 @@ export class Dive {
         this.sp(EM, last[0], last[1], 0.5 * k, 0.25 * wenv);
       });
     }
-    for (const [th_, h, rc, lean, wid, rb0, rb1] of D.jets) {
+    for (const [th_, h0, rc0, lean0, wid0, rb0, rb1] of D.jets) {
+      const h = h0 * kJ, rc = rc0 * kC, lean = lean0 * Math.sqrt(kJ), wid = wid0 * Math.sqrt(kJ);
       const v = Math.sqrt(2 * D.G * h), Hj = v * tau - 0.5 * D.G * tau * tau;
       if (Hj <= 0.002) continue;
       const o = [Math.cos(th_), 0, Math.sin(th_)], B = [E[0] + o[0] * rc * (1 + 0.8 * tau), E[1], E[2] + o[2] * rc * (1 + 0.8 * tau)], qh = Hj / h;
@@ -263,7 +270,7 @@ export class Dive {
         const t = jj / 25, lv = lean * qh * (t + 0.6 * t * t), hv = Hj * (t - 0.18 * t * t);
         const Pp = [B[0] + o[0] * lv, B[1] + hv, B[2] + o[2] * lv], q = P2(Pp);
         const wpx = Math.max(0.5 * k, wid * 0.55 * (1 - 0.8 * t) * ppm);
-        this.sp(AL, q[0], q[1], wpx * 0.45, 0.22 * (1 - 0.5 * t)); this.sp(EM, q[0], q[1], 0.45 * k, 0.025 + 0.10 * t * t);
+        this.sp(AL, q[0], q[1], wpx * 0.45, 0.22 * (1 - 0.5 * t)); this.sp(EM, q[0], q[1], 0.45 * k, (0.025 + 0.10 * t * t) * kA);
         tip = Pp;
       }
       if (tau < v / D.G) [rb0, rb1].forEach((r_, b_) => {
@@ -275,14 +282,23 @@ export class Dive {
     this.blur(this.A.tex, this.b1, 2.0 * k); this.comp(dst, c, 0, 'over');
     // the drops
     this.clear(this.B); const DL: Inst[] = [], DG: Inst[] = [];
-    for (const [th_, vh, vv, t0, rr_, amp, gold] of D.drops) {
+    for (const [th_, vh0, vv0, t0, rr0, amp, gold] of D.drops) {
       const a = tau - t0; if (a <= 0) continue;
+      const vh = vh0 * kH, vv = vv0 * kV, rr_ = rr0 * kR;
       const y = 0.08 + vv * a - 0.5 * D.G * a * a; if (y <= 0) continue;
-      const o = [Math.cos(th_), 0, Math.sin(th_)], p = [E[0] + o[0] * (0.06 + vh * a), E[1] + y, E[2] + o[2] * (0.06 + vh * a)], v3 = [o[0] * vh, vv - D.G * a, o[2] * vh];
+      const o = [Math.cos(th_), 0, Math.sin(th_)], p = [E[0] + o[0] * (0.06 * kC + vh * a), E[1] + y, E[2] + o[2] * (0.06 * kC + vh * a)], v3 = [o[0] * vh, vv - D.G * a, o[2] * vh];
       const q = P2(p), q2 = P2([p[0] + v3[0] * 0.01, p[1] + v3[1] * 0.01, p[2] + v3[2] * 0.01]);
       if (q[2] < 0.2) continue;
       const ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]), rpx = Math.max(0.45 * k, rr_ * ppm);
-      this.spE(gold > 0.5 ? DG : DL, q[0], q[1], rpx * 1.5, rpx, ang, amp);
+      this.spE(gold > 0.5 ? DG : DL, q[0], q[1], rpx * 1.5, rpx, ang, amp * kA);
+    }
+    const Fl = this.flash;                                         // r32 第 11 步: the hit -- a white core and a gold bloom at the entry point
+    if (Fl) {
+      const q = P2([E[0], E[1] + 0.05, E[2]]), fc = Fl.core * Math.exp(-tau / Fl.core_tau), fh = Fl.halo * Math.exp(-tau / Fl.halo_tau);
+      if (q[2] > 0.2) {
+        if (fc > 0.01) this.sp(DL, q[0], q[1], Math.max(2.5 * k, 0.03 * ppm), fc);
+        if (fh > 0.01) this.sp(DG, q[0], q[1], Math.max(14 * k, 0.16 * ppm), fh);
+      }
     }
     this.splats(this.B, DL, 0, 'add'); this.splats(this.B, DG, 1, 'add');
     this.blur(this.B.tex, this.b2, 3 * k); this.comp(dst, c, 1, 'add');
@@ -291,11 +307,48 @@ export class Dive {
     if (f_ >= 0.01) {
       this.clear(this.A); const FM: Inst[] = [];
       for (const [t_, rr_, sz, amp] of D.foam) {
-        const q = P2([E[0] + Math.cos(t_) * rr_ * (1 + 1.5 * tau), E[1] + 0.003, E[2] + Math.sin(t_) * rr_ * (1 + 1.5 * tau)]);
+        const q = P2([E[0] + Math.cos(t_) * rr_ * kG * (1 + 1.5 * tau), E[1] + 0.003, E[2] + Math.sin(t_) * rr_ * kG * (1 + 1.5 * tau)]);
         this.sp(FM, q[0], q[1], Math.max(0.7 * k, 0.006 * ppm) * sz, amp * f_);
       }
       this.splats(this.A, FM, 2, 'max'); this.comp(dst, c, 2, 'over');
     }
+  }
+  /** r32 第 11 步: the water flung off 玄奘's leaf as it snaps back (s8f.json drops: t0, position, velocity, radius m, amp, gold),
+   *  each a small moonlit (or gold) point on a parabola, drawn like the entry's drops; gone when it falls back into the pond */
+  leafDrops(dst: Target, c: CamU, t: number, S: {drops: number[][]; G: number; YS: number}) {
+    const {W, H} = this, k = W / 1920, DL: Inst[] = [], DG: Inst[] = [];
+    for (const [t0, x, y, z, vx, vy, vz, rad, amp, gold] of S.drops) {
+      const a = t - t0; if (a <= 0 || a > 1.4) continue;
+      const p = [x + vx * a, y + vy * a - 0.5 * S.G * a * a, z + vz * a]; if (p[1] < S.YS) continue;
+      const v3 = [vx, vy - S.G * a, vz], q = proj(c, W, H, p), q2 = proj(c, W, H, [p[0] + v3[0] * 0.01, p[1] + v3[1] * 0.01, p[2] + v3[2] * 0.01]);
+      if (q[2] < 0.2) continue;
+      const ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]), rpx = Math.max(0.8 * k, (rad * c.F) / dist(p, c.pos));
+      this.spE(gold > 0.5 ? DG : DL, q[0], q[1], rpx * 1.5, rpx, ang, amp * 1.4 * (1 - sstep(0.9, 1.4, a)));
+    }
+    if (!DL.length && !DG.length) return;
+    this.clear(this.B); this.splats(this.B, DL, 0, 'add'); this.splats(this.B, DG, 1, 'add');
+    this.blur(this.B.tex, this.b2, 3 * k); this.comp(dst, c, 1, 'add');
+  }
+  /** r32 reads (S9): the answer's glyphs lifting off the page into the 西行 hole (src/ch2r32/reads.ts s9Glyphs: world point, cell size m,
+   *  alpha, atlas cell, rotation), their gold dust and the hole's flash as each arrives -- drawn as the glyph cloud (gold, three glows) */
+  floatGlyphs(dst: Target, c: CamU, G: {items: {p: number[]; size: number; a: number; cell: number; rot: number}[]; flashes: {p: number[]; amp: number}[]; dust: {p: number[]; a: number}[]}) {
+    if (!G.items.length && !G.flashes.length) return;
+    const {W, H} = this, k = W / 1920, GI: Inst[] = [], DU: Inst[] = [];
+    for (const g of G.items) {
+      const q = proj(c, W, H, g.p), d = dist(g.p, c.pos);
+      if (q[2] < 0.05) continue;
+      const size = (g.size * c.F) / d, R = Math.trunc(size * 0.75 + 2);
+      const x0 = Math.max(0, Math.trunc(q[0] - R)), x1 = Math.min(W, Math.trunc(q[0] + R + 1)), y0 = Math.max(0, Math.trunc(q[1] - R)), y1 = Math.min(H, Math.trunc(q[1] + R + 1));
+      if (x0 < x1 && y0 < y1) GI.push([x0, x1, y0, y1, q[0], q[1], size, g.rot, g.cell, g.a, 0, 0, 0, 0, 0, 0]);
+    }
+    for (const u of G.dust) { const q = proj(c, W, H, u.p); if (q[2] > 0.05) this.sp(DU, q[0], q[1], 1.6 * k, 0.6 * u.a); }
+    for (const f of G.flashes) {
+      const q = proj(c, W, H, f.p);
+      if (q[2] > 0.05) { this.sp(DU, q[0], q[1], 3.5 * k, 1.6 * f.amp); this.sp(DU, q[0], q[1], 14 * k, 0.35 * f.amp); }
+    }
+    this.clear(this.C); this.splats(this.C, GI, 0, 'add', 'glyph'); this.splats(this.C, DU, 1, 'add');
+    this.blur(this.C.tex, this.b1, 1.6 * k); this.blur(this.C.tex, this.b2, 7 * k); this.blur(this.C.tex, this.b3, 2.5 * k);
+    this.comp(dst, c, 3, 'add');
   }
   // ---------------------------------------------------------------- the water pass (final30_dive.water_extras), before the fish
   /** the bird under the surface: (P, R rows, MU, spread) at t from the export, or null */

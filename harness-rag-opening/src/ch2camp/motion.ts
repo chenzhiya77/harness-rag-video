@@ -83,12 +83,13 @@ export const horseFrame = (t: number) => (t >= CATCH && t < CATCH + 0.3 ? 1 : t 
 /** #02 / #07: F0b's brightness, F11's (0.62 / 0.42 of it) during the answer, then brighter as we pull back (65.2–66.4 s) */
 export const amberGain = (t: number) => (t < OUT0 ? 1 : (0.62 / 0.42) * (1 + 0.8 * Math.min(1, Math.max(0, (t - BACK0) / 1.2))));
 
-/** each layer's motion at time t (merged into Ch2Camp's opacities) */
-export const motionParams = (t: number, M: Motion | undefined): Record<string, Partial<LayerDraw>> => {
+/** each layer's motion at time t (merged into Ch2Camp's opacities); ta (r32): the clock the flames and the scarf run on
+ *  (the story's own beats -- expressions, the lantern's jump, the caravan's walk -- stay on t) */
+export const motionParams = (t: number, M: Motion | undefined, ta = t): Record<string, Partial<LayerDraw>> => {
   const energy = M?.fire_energy ?? [];
-  const fK = fireFlicker(t, energy) - 1;
+  const fK = fireFlicker(ta, energy) - 1;
   const lK = lampFlicker(t) - 1;
-  const fFrame = fireFrame(t, energy.length || 60);
+  const fFrame = fireFrame(ta, energy.length || 60);
   const fire = {fireK: fK, lampK: lK};
   return {
     sky: {fireK: fK},
@@ -106,6 +107,6 @@ export const motionParams = (t: number, M: Motion | undefined): Record<string, P
     bedroll: fire,
     fire: {frame: fFrame, egain: energy.length ? energy[fFrame] / energy[0] : 1},
     wood: fire,
-    user: {...fire, frame: scarfFrame(t)},
+    user: {...fire, frame: scarfFrame(ta)},
   };
 };

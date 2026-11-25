@@ -195,6 +195,8 @@ export class PondFrame {
   hdr!: Target; bg!: Target; bs!: Target; rm!: Target; t1!: Target; t2!: Target; t3!: Target; acc!: Target; att!: Target; tl: FTarget; lfb: WebGLFramebuffer; gT!: Target;
   motes: number[][];
   top: {tx: Record<string, WebGLTexture>; J: any; step: {name: string; S: number}} | null = null;     // the top-down stretch's open lotus card
+  /** r32 第 11 步 (s8f.json): the leaf's drops on the snap, and the splash from the contact (49.488 s, the 3-frame hold) instead of 49.5 s */
+  s8: {drops: number[][]; G: number; YS: number; flash: {t0: number}} | null = null;
   dive: Dive | null = null;                                     // r30 续 14: the splash (the half-water's air pass)
   private constructor(gl: GL, W: number, H: number, air: PondAir, CD: CharsData, ims: TexImageSource[]) {
     this.gl = gl; this.W = W; this.H = H; this.air = air; this.D = air.D;
@@ -399,7 +401,8 @@ export class PondFrame {
     if (P[1] > this.D.YS - 0.35)                                  // (r30 续 14: cut at the water as it dives in; under it, the water pass draws it)
       this.ch.drawBird(this.hdr, c, {P, R, MU: r[31]}, {spread: r[32], flap: r[33] ?? 0, tv: topView(c, P, R), clip: t > 49.4 ? [this.D.YS, 1] : undefined}, this.birdEnv, this.D.consts.MOON_AIR, this.bg, this.bs, this.rm, 4);
     this.ch.covA = false;
-    if (this.dive && t >= 49.5) this.dive.air(this.hdr, c, this.air.depth, t);
+    if (this.s8 && this.dive && t > 45.55 && t < 47.0) this.dive.leafDrops(this.hdr, c, t, this.s8);
+    if (this.dive && t >= (this.s8 ? this.s8.flash.t0 : 49.5)) this.dive.air(this.hdr, c, this.air.depth, t);
     const [bx, by] = project(c, P);
     this.fireflies(c, t, k, RS, [bx, by]);
   }

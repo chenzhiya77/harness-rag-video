@@ -14,6 +14,8 @@ import {DURATION_S as CAMP_DUR, FPS as CAMP_FPS} from './ch2camp/model';
 import {ANIMATIC_FPS, ANIMATIC_S, Ch2Animatic} from './ch2animatic/Ch2Animatic';
 import {Ch2Final, FINAL_FPS, FINAL_T0, FINAL_T1} from './ch2final/Ch2Final';
 import {Chapter2, CHAPTER2_FPS, CHAPTER2_S} from './ch2final/Chapter2';
+import {Ch2Animatic32} from './ch2r32/Ch2Animatic32';
+import {NEW_FPS, NEW_S} from './ch2r32/timemap';
 import {Ch2Chars, CHARS_H, CHARS_N, CHARS_W, TURN_FPS, TURN_S} from './ch2final/Ch2Chars';
 import {Ch2Under, UNDER_FRAMES, UNDER_H, UNDER_W} from './ch2final/Ch2Under';
 import {Ch2Pond, POND_DBG_FRAMES} from './ch2final/Ch2Pond';
@@ -41,6 +43,8 @@ export const RemotionRoot: React.FC = () => (
     <Composition id="Ch2Final" component={Ch2Final} durationInFrames={Math.round((FINAL_T1 - FINAL_T0) * FINAL_FPS)} fps={FINAL_FPS} width={W} height={H} defaultProps={{grain: true}} />
     {/* 第二章 · 整章成片 0–68 s（60 fps，帧号 = 章节时间 × 60；0–6 s、62.2–68 s 是 Ch2Camp，6–62.2 s 是 Ch2Final；字幕、临时声音照 animatic） */}
     <Composition id="Chapter2" component={Chapter2} durationInFrames={CHAPTER2_S * CHAPTER2_FPS} fps={CHAPTER2_FPS} width={W} height={H} defaultProps={{subs: true, grain: true, audio: true}} />
+    {/* 第二章 · 第 32 轮的重排 animatic 0–73 s（60 fps）：现在的成片按新时间表走（src/ch2r32/timemap.json），新字幕、深度计、时间码、重排的临时声音 */}
+    <Composition id="Ch2Animatic32" component={Ch2Animatic32} durationInFrames={Math.round(NEW_S * NEW_FPS)} fps={NEW_FPS} width={W} height={H} defaultProps={{tc: true, subs: true, pill: false, gauge: true, grain: true, audio: true}} />
     {/* 开发用：第 30 轮翠鸟和鱼的核对镜头（一帧一个，和 Python 标准答案逐像素比） */}
     <Composition id="Ch2Chars" component={Ch2Chars} durationInFrames={CHARS_N} fps={30} width={CHARS_W} height={CHARS_H} defaultProps={{turn: false}} />
     <Composition id="Ch2CharsTurn" component={Ch2Chars} durationInFrames={TURN_S * TURN_FPS} fps={TURN_FPS} width={CHARS_W} height={CHARS_H} defaultProps={{turn: true}} />

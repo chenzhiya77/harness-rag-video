@@ -82,7 +82,7 @@ const riseTime = (t: number) => (t < 30 ? t : t < BACK0 ? 3.0 : tauB(t));
 
 /** layer opacities and settings at time t, with each layer's own motion (motion.ts); flying = the question / the answer draw themselves
  *  (the static text layer only fades in for the 'static' check) */
-const campLayers = (t: number, M?: Motion, flying = false): Record<string, LayerDraw> => {
+const campLayers = (t: number, M?: Motion, flying = false, ta = t): Record<string, LayerDraw> => {
   const r = riseTime(t);
   const rising = r < 1.6;
   const fig = RISE.campFigures(r);
@@ -112,7 +112,7 @@ const campLayers = (t: number, M?: Motion, flying = false): Record<string, Layer
     text: {opacity: flying ? 1 : t < 30 ? RISE.campText(r) : 0},
     user: {opacity: fig, ...near},
   };
-  const mp = motionParams(t, M);
+  const mp = motionParams(t, M, ta);
   for (const k of Object.keys(mp)) if (L[k]) L[k] = {...L[k], ...mp[k]};
   return L;
 };
@@ -171,20 +171,69 @@ const EmberDot: React.FC<{x: number; y: number; o: number}> = ({x, y, o}) => (
   </svg>
 );
 
+/** r32 (S11): how far the camera drifts back while the answer is held (m; with the brake's tail the board at 4.2 m shrinks by about 3 %, 1 % a second) */
+const HOLD_DRIFT = 0.1;
+/** r32 (S11): the user nods once the answer is out: the silhouette dips 8 px and comes back (0.5 s of the 2.8 s hold) */
+const nodded = (L: Record<string, LayerDraw>, hold: number | undefined): Record<string, LayerDraw> => {
+  if (hold === undefined || hold <= 0.24 || hold >= 0.42) return L;
+  const u = (hold - 0.24) / 0.18;
+  return {...L, user: {...L.user, shiftY: -8 * Math.sin(Math.PI * u) ** 2}};      // (a layer's shift is a sampling offset: negative = down)
+};
+
+/** r32 (S11): the two amber stars over the fire are the sources. When a bead drops into the sentence its star answers: a pulse and a
+ *  small tag (① #02 / ② #07) beside it, until the camera pulls back. The stars are at infinity: they only move with the pan */
+const SourceTags: React.FC<{t: number; stars: [number, number][]; at: number[]; pan: [number, number]; real: (T: number) => number}> = ({t, stars, at, pan, real}) => (
+  <svg width={W} height={H} style={{position: 'absolute', left: 0, top: 0}}>
+    <defs>
+      <radialGradient id="srcGlow">
+        <stop offset={0} stopColor="#FFE2A8" stopOpacity={0.95} />
+        <stop offset={0.4} stopColor="#FFB45A" stopOpacity={0.4} />
+        <stop offset={1} stopColor="#FF9A40" stopOpacity={0} />
+      </radialGradient>
+    </defs>
+    {stars.map(([sx, sy], i) => {
+      const a = at[i];
+      if (t < a) return null;
+      const dr = real(t) - real(a);            // real seconds since the bead dropped in
+      const o = sstep(0, 0.25, dr) * (1 - sstep(BACK0, BACK0 + 0.3, t));
+      if (o <= 0.002) return null;
+      const pulse = Math.exp(-dr / 0.3);
+      const x = sx + pan[0], y = sy + pan[1];
+      return (
+        <g key={i} opacity={o}>
+          <circle cx={x} cy={y} r={16 + 26 * pulse} fill="url(#srcGlow)" opacity={0.55 + 0.45 * pulse} />
+          <text x={x} y={y - 24} textAnchor="middle" fontFamily={SANS} fontSize={30} fontWeight={500} fill="#FFCF8A" style={{textShadow: '0 1px 8px rgba(6,5,20,0.9)'}}>
+            {`${'①②'[i]} #0${[2, 7][i]}`}
+          </text>
+        </g>
+      );
+    })}
+  </svg>
+);
+
 /** noHold (check): no frozen chapter-1 frame at the start, the split layers from frame 0 (identity there, should equal F0);
  *  still='static' (check): the camp's own motion off; hang (r29, the animatic turns it on): ①② come out of the eye hanging on the
- *  bead, as the return takes them through the window, and hop into the sentence from there (answer.ts) */
-export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; noHold?: boolean; still?: 'static' | ''; hang?: boolean}> = ({
+ *  bead, as the return takes them through the window, and hop into the sentence from there (answer.ts);
+ *  clock (r32, the re-timed animatic Ch2Animatic32): t = the chapter time to show instead of frame / fps, amb = the clock the camp's
+ *  own motion runs on (flames, sparks, drifting sand and smoke stay real-time while the story is held or slowed). Without it
+ *  both are frame / fps, as before. hold = 0 → 1 through the answer's hold (r32, S11): the camera keeps drifting back a little instead of
+ *  locking, and the user nods; real = the real clock a chapter time falls on (the source tags fade and pulse in real seconds);
+ *  ans32 (r32, S11): the answer in its new layout -- the answer word first (84 px), then the sentence (50 px) on a rounded board
+ *  (public/ch2camp/ask/a32, ch2_concept/camp32_answer.py); without it the capsule of F11 (a/), pixel for pixel as before */
+export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; noHold?: boolean; still?: 'static' | ''; hang?: boolean; clock?: {t: number; amb: number; hold?: number; real?: (T: number) => number}; ans32?: boolean}> = ({
   hud = true,
   grain = true,
   subs = true,
   noHold = false,
   still = '',
   hang = false,
+  clock,
+  ans32 = false,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const t = frame / fps;
+  const t = clock ? clock.t : frame / fps;
+  const ta = clock ? clock.amb : t;
   const ch1Last = useCh1Last();     // r30: chapter 1's last frame at this composition's rate (1919 at 30 fps, 3838 in the 60 fps Chapter2)
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<CampGL | null>(null);
@@ -198,7 +247,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
       const g = new CampGL(canvasRef.current!);
       await g.load('ch2camp/ask', (p) => staticFile(p), {sky: staticFile('ch2camp/ch1/sky.png'), land: staticFile('ch2camp/ch1/land.png')}, 'ch2camp/wall');
       const qm = await g.loadQuestion('ch2camp/ask/q', (p) => staticFile(p));
-      const am = await g.loadAnswer('ch2camp/ask/a', (p) => staticFile(p));
+      const am = await g.loadAnswer(ans32 ? 'ch2camp/ask/a32' : 'ch2camp/ask/a', (p) => staticFile(p));
       if (dead) return;
       const M = g.man.motion;
       const arc = (g.man.info as {arc?: [number, number][]}).arc;
@@ -221,7 +270,13 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
   const hold = inA && t < T_HOLD - 1e-6 && !noHold;
   const bookend = inB && t >= BACK1;
   const glOn = (inA && !hold) || (inB && !bookend);
-  const {c, pan} = camAt(inA ? Math.min(t, SEG_A[1]) : t);
+  const cam0 = camAt(inA ? Math.min(t, SEG_A[1]) : t);
+  // r32 (S11): after the hard brake the camera does not come to a dead stop on the answer -- it keeps a little of its way and drifts
+  // back (the same direction as the way out of the eye and the pull-back to come); the pull-back takes it from there
+  const aHold = inB ? clock?.hold : undefined;
+  const drift = aHold !== undefined ? HOLD_DRIFT * aHold * (1 - sstep(BACK0, BACK0 + 0.3, t)) : 0;
+  const c = drift ? {...cam0.c, z: cam0.c.z - drift} : cam0.c;
+  const pan = cam0.pan;
   const r = riseTime(t);
   const ch1On = (inA && !hold && t < 1.0) || (inB && !bookend && r < 1.0);
   useLayoutEffect(() => {
@@ -233,13 +288,13 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
     const P: FrameParams = {
       cam: c,
       pan,
-      t,
-      tKey: keyOf(t),
-      sparks: M && still !== 'static' ? sparksAt(t, M, fire) : undefined,
+      t: ta,
+      tKey: keyOf(ta),
+      sparks: M && still !== 'static' ? sparksAt(ta, M, fire) : undefined,
       sparkDepth: 4.216,
       question: flying && inA ? qRef.current!.at(t, c, pan) : undefined,
       answer: flying && inB ? aRef.current!.at(t, c, pan, EYE_PX, DUCK_Z, hang) : undefined,
-      layers: still === 'static' ? staticLayers(campLayers(t, M)) : campLayers(t, M, flying),
+      layers: still === 'static' ? staticLayers(campLayers(t, M)) : nodded(campLayers(t, M, flying, ta), aHold),
       wall: RISE.wall(r),
       finish: RISE.campFinish(r),
       grain: grain ? 1 : 0,
@@ -249,7 +304,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
       // (62.2 s) it is the vector eye again until it is small
       eye: (inA && t >= CATCH) || (inB && t < 63.0) ? {c: EYE_PX, r: EYE_R_PX, depth: DUCK_Z, inner: EYE_INNER, rim: EYE_RIM, hi: EYE_HI,
         opacity: inA ? sstep(4.4, 4.6, t) : 1 - sstep(62.75, 62.95, t),
-        hiGain: lampFlicker(t), glint: still === 'static' || inB ? 0 : 1.6 * lampJump(t), fire: 0.05 * fireFlicker(t, M?.fire_energy ?? []),
+        hiGain: lampFlicker(t), glint: still === 'static' || inB ? 0 : 1.6 * lampJump(t), fire: 0.05 * fireFlicker(ta, M?.fire_energy ?? []),
         arc: inA && qRef.current ? 0.02 * qRef.current.wordsOut(t) : 0, glints: inA && qRef.current ? qRef.current.eyeGlints(t) : []} : undefined,
       // depth of field: in from 4.2 s, focused on the eye, the duck's face falling away from it (a 1.2 cm aperture); out again 62.5–63.1 s
       dof: still !== 'static' && ((inA && t > PUSH) || (inB && t < 63.1))
@@ -258,7 +313,7 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
     };
     glRef.current.render(P);
     continueRender(h);
-  }, [ready, t]);
+  }, [ready, t, ta]);
 
   const cliffXf = ch1Xf(CH1_DEPTH.cliff, c, pan);
   const phase = PHASES.find((p) => t >= p.a && t < p.b);
@@ -284,6 +339,15 @@ export const Ch2Camp: React.FC<{hud?: boolean; grain?: boolean; subs?: boolean; 
         </>
       ) : null}
       {endStars > 0.002 ? <EndGlow stars={endStars} door={0} ember={0} /> : null}
+      {ans32 && inB && !bookend && ready && glRef.current && aRef.current ? (
+        <SourceTags
+          t={t}
+          stars={[(glRef.current.man.info as {star2: [number, number]}).star2, (glRef.current.man.info as {star7: [number, number]}).star7]}
+          at={aRef.current.meta.items.map((it, i) => (it.kind === 'bead' ? aRef.current!.tOut[i] + 0.3 : -1)).filter((v) => v >= 0)}
+          pan={pan}
+          real={clock?.real ?? ((T: number) => T)}
+        />
+      ) : null}
       {ember && ember.o > 0.002 ? <EmberDot x={ember.x} y={ember.y} o={ember.o} /> : null}
       {bookend ? <BookendIn t={t} /> : null}
       {!inA && !inB ? (

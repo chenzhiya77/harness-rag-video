@@ -15,11 +15,17 @@ export type AItem = {
   kind: 'glyph' | 'bead' | 'cursor'; ch?: string; x: number; y: number; size?: number; gold?: number; line: number;
   rect?: [number, number, number, number]; origin?: [number, number]; erect?: [number, number, number, number]; eorigin?: [number, number]; rr?: number;
 };
-export type AMeta = {S: number; atlas: [number, number]; eatlas: [number, number]; batlas: [number, number]; shadow: number; bubble: [number, number, number, number]; items: AItem[]};
+export type AMeta = {
+  S: number; atlas: [number, number]; eatlas: [number, number]; batlas: [number, number]; shadow: number; bubble: [number, number, number, number]; items: AItem[];
+  /** r32 layout (camp32_answer.py): the board's corner radius, the bead's radius when it lands, the sentence's glyph size */
+  radius?: number; pearl?: {r: number}; body?: number; big?: number; npre?: number;
+};
 /** a premultiplied sprite (the beads): atlas rect, the sprite-local frame px of its centre, where it sits on screen and its scale */
 export type SpriteDraw = {rect: [number, number, number, number]; anchor: [number, number]; cx: number; cy: number; m: number; opacity: number};
 /** the capsule on its plane (keyframe px at that depth): centre, half width, half height (= its radius) */
-export type BubbleDraw = {c: [number, number]; hw: number; hh: number; depth: number; opacity: number; /** its own scale (the edges, blur, glow go with it) */ scale: number};
+export type BubbleDraw = {c: [number, number]; hw: number; hh: number; depth: number; opacity: number; /** its own scale (the edges, blur, glow go with it) */ scale: number;
+  /** r32: the corner radius (omitted: the capsule, whose radius is hh); how much it darkens what is behind it and its warm wash
+   *  (omitted: the capsule's 0.30 and 0.20 / 0.08) */ r?: number; dim?: number; wash?: [number, number]};
 export type AnswerDraw = {bubble: BubbleDraw | null; glyphs: GlyphDraw[]; beads: SpriteDraw[]; img: BlobDraw[]; em: BlobDraw[]};
 
 const Lc = (r: number, g: number, b: number): [number, number, number] => [Math.pow(r / 255, 2.2), Math.pow(g / 255, 2.2), Math.pow(b / 255, 2.2)];
@@ -43,6 +49,14 @@ const HANG_DEG = [20, 80];
 const HANG_R = 0.23;
 const HANG_GAP = 0.04;
 const HOP_ARC = 18;
+/** r32: the board behind the answer -- darker and less washed than the capsule (0.30; 0.20 / 0.08) */
+const BOARD_DIM = 0.62;
+/** r32: the beat on the answer word before the sentence (in the stream's own units: a glyph is 0.05) */
+const V32_BEAT = 0.55;
+/** r32: the bead lands, and the board opens, inside the frame: its top stays this far (screen px) under the frame's top while the
+ *  camera is still close and low */
+const TOP_MARGIN = 28;
+const BOARD_WASH: [number, number] = [0.095, 0.04];
 
 export class Answer {
   meta: AMeta;
@@ -51,9 +65,16 @@ export class Answer {
   bead: {c: [number, number]; r: number};
   /** per item: which source bead it is (0 = ①, 1 = ②), −1 for the rest */
   beadNo: number[];
+  /** r32 layout: a rounded board instead of the capsule; the answer word rides the bead at gPre of its size and grows as the board opens */
+  v32: boolean;
+  gPre: number;
+  /** the sentence's glyph size (the cursor is sized by it) */
+  B: number;
 
   constructor(meta: AMeta) {
     this.meta = meta;
+    this.v32 = meta.radius !== undefined;
+    this.B = meta.body ?? 39;
     let nb = 0;
     this.beadNo = meta.items.map((it) => (it.kind === 'bead' ? nb++ : -1));
     const [, y0, , y1] = meta.bubble;
@@ -61,7 +82,8 @@ export class Answer {
     // the bead: a circle as tall as the capsule, around the gold 「莫贺延碛」
     const pre = meta.items.filter((it) => it.kind === 'glyph').slice(0, N_PRE);
     const gx0 = Math.min(...pre.map((g) => g.x - (g.size ?? 39) / 2)), gx1 = Math.max(...pre.map((g) => g.x + (g.size ?? 39) / 2));
-    this.bead = {c: [(gx0 + gx1) / 2, (y0 + y1) / 2], r: hh};
+    this.bead = this.v32 ? {c: [(gx0 + gx1) / 2, pre[0].y], r: meta.pearl?.r ?? hh} : {c: [(gx0 + gx1) / 2, (y0 + y1) / 2], r: hh};
+    this.gPre = this.v32 ? (2 * this.bead.r * 0.8) / (gx1 - gx0) : 1;
     // the stream's rhythm: ~0.05 s a glyph, a pause after a full stop / comma, a bead or the cursor take a beat of their own
     const raw: number[] = [];
     let t = 0, n = 0;
@@ -73,6 +95,8 @@ export class Answer {
       }
       raw.push(t);
       t += it.kind === 'glyph' ? (it.ch === '。' || it.ch === '，' ? 0.14 : 0.05) : 0.08;
+      // r32: the answer word (and its full stop) stands alone for a beat before the sentence streams
+      if (this.v32 && it.line === 0) t += V32_BEAT;
     });
     const span = Math.max(...raw);
     this.tOut = raw.map((r) => (r < 0 ? -1e9 : A_T.flat + (r / span) * (A_T.done - 0.1 - A_T.flat)));
@@ -89,6 +113,9 @@ export class Answer {
     // ---- where the bubble is: a keyframe point q (laid out in F11's capsule) goes to A + (q - S0) s on a plane at `depth`
     let A: [number, number] = [S0[0], S0[1]], s = 1, depth = BUBBLE_Z;
     let cB: [number, number] = [(bx0 + bx1) / 2, (by0 + by1) / 2], hw = (bx1 - bx0) / 2;
+    // r32: the bead's own radius, the board's half height and corner radius as it opens (the capsule: all three are hh)
+    const v32 = this.v32, R = v32 ? this.bead.r : hh, B = this.B;
+    let hhN = hh, rad = v32 ? this.meta.radius! : hh;
     if (t < A_T.land) {
       // out of the eye (its centre, the duck's depth) to above the fire: it stays between the camera and the eye at first (the camera
       // backs off slowly to begin with), then goes out to the fire's depth; on screen it starts ~18 px across and grows to its landed size
@@ -103,23 +130,37 @@ export class Answer {
       // (the landing place is behind the camera at first: aim at where it will show when the bead lands)
       const landCam = camAt(A_T.land);
       const e0 = toScr(eye[0], eye[1], eyeDepth, cam, pan), e1 = toScr(S0[0], S0[1], BUBBLE_Z, landCam.c, landCam.pan);
+      if (v32) e1[1] = Math.max(e1[1], TOP_MARGIN + R * Math.min(BUBBLE_Z / Math.max(0.05, BUBBLE_Z - landCam.c.z), 1.25));
       const sx = e0[0] + (e1[0] - e0[0]) * u, sy = e0[1] + (e1[1] - e0[1]) * u;
       const zr = Math.max(0.02, depth - cam.z);
       A = [CX + ((sx - pan[0] - CX) * zr + F * cam.x) / depth, HOR + ((sy - pan[1] - HOR) * zr - F * cam.y) / depth];
       const kNow = depth / Math.max(0.02, depth - cam.z);
-      const rLand = hh * Math.min(BUBBLE_Z / Math.max(0.05, BUBBLE_Z - cam.z), 1.25);
-      s = (18 + (rLand - 18) * u) / (hh * kNow);
+      const rLand = R * Math.min(BUBBLE_Z / Math.max(0.05, BUBBLE_Z - cam.z), 1.25);
+      s = (18 + (rLand - 18) * u) / (R * kNow);
       cB = S0;
-      hw = hh;
+      hw = R;
+      hhN = R;
+      rad = R;
     } else if (t < A_T.flat) {
       // the bead flattens into the capsule around 「莫贺延碛」 (its ends go out to F11's)
       const u = sstep(A_T.land, A_T.flat, t);
-      const l = S0[0] - hh + (bx0 - (S0[0] - hh)) * u, r = S0[0] + hh + (bx1 - (S0[0] + hh)) * u;
-      cB = [(l + r) / 2, S0[1]];
+      const l = S0[0] - R + (bx0 - (S0[0] - R)) * u, r = S0[0] + R + (bx1 - (S0[0] + R)) * u;
+      if (v32) {
+        // r32: it opens into the board on all four sides, the corners easing from the bead's round to the board's 70 px
+        const tp = S0[1] - R + (by0 - (S0[1] - R)) * u, bt = S0[1] + R + (by1 - (S0[1] + R)) * u;
+        cB = [(l + r) / 2, (tp + bt) / 2];
+        hhN = (bt - tp) / 2;
+        rad = R + (this.meta.radius! - R) * u;
+      } else cB = [(l + r) / 2, S0[1]];
       hw = (r - l) / 2;
     }
     const k = depth / Math.max(0.02, depth - cam.z);
     if (t >= A_T.land) s = Math.min(1, 1.25 / k);
+    if (v32 && t >= A_T.land && t < A_T.shrink) {
+      const zr0 = Math.max(0.02, depth - cam.z);
+      const top = HOR + (A[1] + (cB[1] - hhN - S0[1]) * s - HOR) * k + (F * cam.y) / zr0 + pan[1];
+      if (top < TOP_MARGIN) A = [A[0], A[1] + (TOP_MARGIN - top) / k];
+    }
     if (t > A_T.shrink) {
       const u = sstep(A_T.shrink, A_T.dot, t);
       A = [S0[0] + (EMBER[0] - S0[0]) * u, S0[1] + (EMBER[1] - S0[1]) * u];
@@ -132,7 +173,11 @@ export class Answer {
     };
     if (s > 0.004) {
       const cc = [A[0] + (cB[0] - S0[0]) * s, A[1] + (cB[1] - S0[1]) * s] as [number, number];
-      out.bubble = {c: cc, hw: hw * s, hh: hh * s, depth, opacity: 1, scale: s};
+      // r32: the board is a darker glass than the capsule (the gold answer word has to stand on it), opening up as the bead becomes the board
+      const uB = v32 ? sstep(A_T.land, A_T.flat, t) : 0;
+      out.bubble = v32
+        ? {c: cc, hw: hw * s, hh: hhN * s, r: rad * s, dim: 0.3 + (BOARD_DIM - 0.3) * uB, wash: [0.2 + (BOARD_WASH[0] - 0.2) * uB, 0.08 + (BOARD_WASH[1] - 0.08) * uB], depth, opacity: 1, scale: s}
+        : {c: cc, hw: hw * s, hh: hh * s, depth, opacity: 1, scale: s};
     }
     const zs = k * s;
     const textFade = 1 - sstep(A_T.shrink, A_T.shrink + 0.3, t);
@@ -159,11 +204,13 @@ export class Answer {
           const e = easeOutCubic(u);
           // heat: white when it comes out, then cooling; all cool by F11 (the keyframe's glyphs have heat 0)
           const heat = pre ? 0 : Math.exp(-3.2 * Math.max(0, age)) * (1 - sstep(A_T.done, A_KEY, t));
-          const p = map(it.x, it.y + (1 - e) * 0.22 * (it.size ?? 39));
+          // r32: the answer word rides the bead small (gPre) and grows to its own size while the bead opens into the board
+          const gp = v32 && pre ? this.gPre + (1 - this.gPre) * sstep(A_T.land, A_T.flat, t) : 1;
+          const p = v32 && pre ? map(S0[0] + (it.x - S0[0]) * gp, S0[1] + (it.y - S0[1]) * gp) : map(it.x, it.y + (1 - e) * 0.22 * (it.size ?? 39));
           const c = glyphCol(heat, it.gold ?? 0);
           out.glyphs.push({
             rect: it.rect!, erect: it.erect!, anchor: [it.x - it.origin![0], it.y - it.origin![1]], eanchor: [it.x - it.eorigin![0], it.y - it.eorigin![1]],
-            cx: p.x, cy: p.y, m: zs * (0.9 + 0.1 * e), rot: 0, halo: c.halo, inner: c.inner, col: c.col, opacity: clamp(u * 1.6) * textFade,
+            cx: p.x, cy: p.y, m: zs * (0.9 + 0.1 * e) * gp, rot: 0, halo: c.halo, inner: c.inner, col: c.col, opacity: clamp(u * 1.6) * textFade,
           });
         } else if (it.kind === 'bead') {
           if (age < 0 && !hang) return;
@@ -180,11 +227,28 @@ export class Answer {
             // r29: it has been hanging on the bead since it came out of the eye; on the capsule ① rides the right end, ② stays over 「延碛」;
             // it shrinks from the return's size (0.23 of the bead) to F11's while the bead flattens, then hops into its place
             const u2 = sstep(A_T.land, A_T.flat, t);
-            const rB = hh * HANG_R * (1 - u2) + rr * u2;
-            const d = hh + rB + HANG_GAP * hh;
             const no = this.beadNo[i], th = (HANG_DEG[no] * Math.PI) / 180;
-            const ox = no === 0 ? cB[0] + hw - hh : S0[0], oy = no === 0 ? cB[1] : S0[1];
-            const hx = ox + d * Math.cos(th), hy = oy - d * Math.sin(th);
+            let rB: number, hx: number, hy: number;
+            if (!v32) {
+              rB = hh * HANG_R * (1 - u2) + rr * u2;
+              const d = hh + rB + HANG_GAP * hh;
+              const ox = no === 0 ? cB[0] + hw - hh : S0[0], oy = no === 0 ? cB[1] : S0[1];
+              hx = ox + d * Math.cos(th);
+              hy = oy - d * Math.sin(th);
+            } else {
+              // r32: ① rides the board's top-right corner as it opens; ② stays over the answer word and ends up on the top edge
+              rB = R * HANG_R * (1 - u2) + rr * u2;
+              if (no === 0) {
+                const d = rad + rB + HANG_GAP * R;
+                hx = cB[0] + hw - rad + d * Math.cos(th);
+                hy = cB[1] - hhN + rad - d * Math.sin(th);
+              } else {
+                const d = R + rB + HANG_GAP * R;
+                const yp = S0[1] - d * Math.sin(th), yb = cB[1] - hhN - rB - HANG_GAP * R;
+                hx = S0[0] + d * Math.cos(th);
+                hy = yp + (yb - yp) * u2;
+              }
+            }
             const u = clamp(age / 0.35);
             if (age < 0) {
               p = map(hx, hy);
@@ -206,16 +270,16 @@ export class Answer {
           const done = t >= this.tOut[i];
           if (!done && lastOut >= 0) {
             const L = items[lastOut];
-            x = L.x + (L.kind === 'glyph' ? (L.size ?? 39) * 0.5 + 39 * 0.24 : 39 * 0.6);
-            y = L.y + (L.kind === 'glyph' ? 39 * 0.08 : 0);
+            x = L.x + (L.kind === 'glyph' ? (L.size ?? 39) * 0.5 + B * 0.24 : B * 0.6);
+            y = L.y + (L.kind === 'glyph' ? B * 0.08 : 0);
           }
           const breathe = done ? 1 + 0.35 * Math.sin(2 * Math.PI * 1.2 * (t - A_KEY)) * sstep(this.tOut[i], this.tOut[i] + 0.3, t) : 1;
           const o = sstep(A_T.flat - 0.05, A_T.flat + 0.05, t) * textFade * breathe;
           const p = map(x, y);
           const w = Lc(255, 255, 255), c1 = Lc(255, 226, 168), c2 = Lc(255, 190, 110);
-          out.img.push({x: p.x, y: p.y, sg: 39 * 0.07 * zs, r: w[0], g: w[1], b: w[2], amp: 3.0 * o});
-          out.img.push({x: p.x, y: p.y, sg: 39 * 0.16 * zs, r: c1[0], g: c1[1], b: c1[2], amp: 0.9 * o});
-          out.em.push({x: p.x, y: p.y, sg: 39 * 0.5 * zs, r: c2[0], g: c2[1], b: c2[2], amp: 0.35 * o});
+          out.img.push({x: p.x, y: p.y, sg: B * 0.07 * zs, r: w[0], g: w[1], b: w[2], amp: 3.0 * o});
+          out.img.push({x: p.x, y: p.y, sg: B * 0.16 * zs, r: c1[0], g: c1[1], b: c1[2], amp: 0.9 * o});
+          out.em.push({x: p.x, y: p.y, sg: B * 0.5 * zs, r: c2[0], g: c2[1], b: c2[2], amp: 0.35 * o});
         }
       });
     }

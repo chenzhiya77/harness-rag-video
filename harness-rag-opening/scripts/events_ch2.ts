@@ -22,7 +22,8 @@ const intoEye = (i: number) => {
   for (let t = 3.0; t < 6.2; t += 0.001) if (Q.glyphS(i, t).s >= Q.Ltot) return r3(t);
   return -1;
 };
-const am = json(ASK + 'a/answer.json');
+// (r32: ANS_DIR=a32 EVENTS_OUT=out/events_ch2_r32.json for the answer's new layout -- the stream's beats follow it)
+const am = json(ASK + (process.env.ANS_DIR ?? 'a') + '/answer.json');
 const A = new Answer(am);
 /** the camera's motion as a rate the ear can follow: speed over the distance to what it looks at (1/s) */
 const rate = (t0: number, t1: number, look: (t: number) => number, step = 0.01) => {
@@ -138,7 +139,7 @@ Object.assign(ev, {
   },
 });
 fs.mkdirSync('out', {recursive: true});
-fs.writeFileSync('out/events_ch2.json', JSON.stringify(ev));
+fs.writeFileSync(process.env.EVENTS_OUT ?? 'out/events_ch2.json', JSON.stringify(ev));
 const E = ev as typeof ev & {sky: {fly: {t: number; pan: number}[]}};
 console.log('ch2 events: question', ev.camp.q.length, 'glyphs', ev.camp.q[0].emit, '→', ev.camp.q[ev.camp.q.length - 1].emit, '| into the eye', ev.camp.q[0].eye, '→', ev.camp.q[ev.camp.q.length - 1].eye,
   '| answer', ev.camp.answer.length, 'items | brake', ev.camp.brake, '| fly-bys', E.sky.fly.map((f) => `${f.t}:${f.pan}`).join(' '));

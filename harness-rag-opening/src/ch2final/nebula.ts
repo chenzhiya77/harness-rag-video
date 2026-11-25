@@ -600,10 +600,12 @@ export class Nebula {
     }
   }
 
+  /** r32 reads (src/ch2r32/reads.ts): rewrites a row (S4's staggered matches, the arc round #02); unset = the rows as exported */
+  rowOv: ((t: number, r: NebRow) => NebRow) | null = null;
   row(t: number): NebRow {
     const D = this.D;
     const i = Math.min(D.rows.length - 1, Math.max(0, Math.round((t - D.t0) / D.dt)));
-    return D.rows[i];
+    return this.rowOv ? this.rowOv(t, D.rows[i]) : D.rows[i];
   }
 
   private full(p: Prog) {

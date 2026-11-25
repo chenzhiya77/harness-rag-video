@@ -28,6 +28,9 @@ export class UnderFrame {
   gl: GL; D: HallFull; U: Under; S: UnderShade; ch: Chars; post: Post; fx: UnderFx; fx3: UnderFx3; fx4: UnderFx4; fx5: UnderFx5; outT: Target; accT: Target; pAcc: Prog; vao: WebGLVertexArrayObject; bgT: Target; fishEnv: Record<string, number | number[]>;
   W: number; H: number; dive: Dive | null = null; birdEnv: Record<string, number | number[]> = {};
   breach: Breach | null = null;                                      // r30 续 22: the breach (fx5) and the crossing's wet lens
+  /** r32 reads (S9, src/ch2r32/reads.ts): the lens pushed toward the page; the answer's glyphs flying into the 西行 hole. Unset = as exported */
+  camOv: ((t: number, c: CamU) => CamU) | null = null;
+  s9glyphs: ((t: number, c: CamU) => Parameters<Dive['floatGlyphs']>[2]) | null = null;
   setBreach(b: Breach | null) { this.breach = b; this.fx5.breach = b; }
   private constructor(gl: GL, W: number, H: number, D: HallFull, tex: Record<string, WebGLTexture>, CD: CharsData, ims: TexImageSource[], fishEnv: Record<string, number | number[]>, silt: Float32Array) {
     this.gl = gl; this.W = W; this.H = H; this.D = D;
@@ -112,7 +115,7 @@ export class UnderFrame {
    *  -> marine snow -> (the water gain).  cam: final30_half's water pass */
   sub(t: number, dbg: string, cam?: CamU) {
     const {S, W, H} = this;
-    const c = S.render(t, W, H, cam);
+    const c = S.render(t, W, H, cam ?? (this.camOv ? this.camOv(t, S.cam(S.row(t), H)) : undefined));
     S.fogPass(t, c, W, H, FRO_W);
     const src: Target = {tex: S.out!, fb: S.ofb!, w: W, h: H};
     this.ch.blit(src, this.outT);
@@ -124,6 +127,7 @@ export class UnderFrame {
     if (!dbg.includes('nopage')) this.fx3.page(this.outT, c, t, [r[44], r[45], r[46]], this.U.g0!, S.fx!, FRO_W, H2);
     if (!dbg.includes('nolant')) this.fx.lantern(this.outT, c, [r[44], r[45], r[46]], r[43], [r[47], r[48], r[49], r[50], r[51]]);
     if (!dbg.includes('nosilk')) this.fx3.silks(this.outT, c, t, this.U.g0!);
+    if (this.s9glyphs && this.dive) this.dive.floatGlyphs(this.outT, c, this.s9glyphs(t, c));
     const ri = Math.max(0, Math.min(this.fx.silt.length / (16 * this.D.silt_nb) - 1, Math.round((t - this.D.silt_t0) * this.D.silt_hz)));
     if (!dbg.includes('nosilt')) this.fx.siltPass(this.outT, c, ri, this.U.g0!, S.fx!, FRO_W, Math.round((FRO_W * H) / W), 24, 48, dbg.includes('siltfog0') ? 0 : 1);
     if (!dbg.includes('nobub')) this.fx.bubbles(this.outT, c, t);

@@ -29,6 +29,16 @@ export interface CloudData {
   ff: Record<'glow' | 'star', {p: number[][]; a: number[]}>; foot: number[][]; fire: number[]; fire_sp: number[][];
   sparks: number[][]; gtrail: number[][]; bird_env: Record<string, number | number[]>;
 }
+/** 第 32 轮 · 30 s 出云俯冲的运动块面（ch2_concept/m32_dive.py → public/ch2final/cloud/m32.json）：新的 cam / bird 行，
+ *  鸟的「背对镜头」提前在拉起时放开（看得到压翅），往 F7 靠的时间后挪，穿过的几层碎云（光圈那一套，按镜头走过的距离放大），站立朝西和下蹲（top / pond 的 bird 行） */
+export interface M32 {
+  cam: number[][]; bird: number[][]; top_pose: number[]; ease_t: number[];
+  stand: {t: number[]; ref_t: number; crouch: number[]; crouch_deg: number; crouch_dy: number};
+  scud: {t: number; z0: number; zb: number}[];
+  /** rider（贴背跟坠）only: an earlier crossfade into the top-down stretch, and the top rows' lens (cam0 13 + cam1 12 values) and flying bird (P 3, R 9, MU, spread) */
+  xf_t?: number[];
+  top?: {t0: number; hz: number; cam_t1: number; bird_t1: number; cam: number[][]; bird: number[][]};
+}
 
 // ---------------------------------------------------------------- small math (float64, as numpy)
 export const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -383,6 +393,11 @@ export const COPY_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc; uniform float uA; out vec4 o;
 void main() { vec4 s = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); o = vec4(s.rgb, uA < 0.0 ? s.a : uA); }`;
+// r32 m32: a premultiplied layer scaled by uW (the scud layers fade in) for the over blend
+const FADE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc; uniform float uW; out vec4 o;
+void main() { vec4 s = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); o = vec4(s.rgb * uW, clamp(s.a, 0.0, 1.0) * uW); }`;
 export const ZERO_FS = `#version 300 es
 precision highp float;
 out vec4 o;
@@ -539,7 +554,7 @@ void main() { o = vec4(texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0).a, 0.0, 0.0, 
 // r30 续 19 (step ④): final30_cloud.cut_cover -- the bank of cloud that hides the cut. uMode 0 (wellframe): the bank below the front uYF
 // (layer px; the layer has moved up uS px), streaked up the frame; 1 (the descent): the cover with a hole about uVP opening (radius uRh in the
 // iris's metric, its texture zoomed uZ). Tiles ir_big / ir_mid / ir_nr at layers uTL of uTC. -> premultiplied rgba (the over blend)
-export const CUT_C = [0.50, 0.52], CUT_OPEN = [30.03, 30.11];
+export const CUT_C = [0.50, 0.52], CUT_OPEN = [30.03, 30.11], M32_CUT = [30.0, 30.09];
 export const cutRhoH = (t: number) => lerp(-0.45, 1.6, sstep(CUT_OPEN[0], CUT_OPEN[1], t));
 export const cutZoom = (t: number, TC: number) => 1.0 / (1.0 - 0.8 * Math.min(Math.max((t - TC) / 0.11, 0.0), 1.0));
 export const CUT_FS = `#version 300 es
@@ -595,6 +610,7 @@ export class CloudFrame {
   T: Record<string, Target> = {}; mrt3: WebGLFramebuffer; mrtL: WebGLFramebuffer; mrtC: WebGLFramebuffer;
   hdr!: Target; debug = false; dbg = '';
   cam30: CloudCam;
+  m32: M32 | null = null;
   private constructor(gl: GL, W: number, H: number, D: CloudData, tx: Record<string, WebGLTexture>, ch: Chars, atlas: TexImageSource) {
     this.gl = gl; this.W = W; this.H = H; this.D = D; this.tx = tx; this.ch = ch;
     gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_float_blend');
@@ -607,7 +623,7 @@ export class CloudFrame {
     P('blur', VS_FULL, BLUR_FS); P('addw', VS_FULL, ADDW_FS); P('copy', VS_FULL, COPY_FS); P('zero', VS_FULL, ZERO_FS); P('mean', VS_FULL, MEAN_FS);
     P('foot', VS_FULL, FOOT_FS); P('beam', VS_FULL, BEAM_FS(D)); P('rays', VS_FULL, RAYS_FS(D)); P('trailtex', VS_FULL, TRAILTEX_FS(D));
     P('iris', VS_FULL, IRIS_FS(D)); P('zoom', VS_FULL, ZOOM_FS); P('alc', VS_FULL, ALC_FS); P('eal', VS_FULL, EAL_FS); P('halo', VS_FULL, HALO_FS);
-    P('covr', VS_FULL, COVR_FS); P('acc', VS_FULL, ACC_FS); P('dump', VS_FULL, DUMP_FS); P('cut', VS_FULL, CUT_FS);
+    P('covr', VS_FULL, COVR_FS); P('acc', VS_FULL, ACC_FS); P('dump', VS_FULL, DUMP_FS); P('cut', VS_FULL, CUT_FS); P('fade', VS_FULL, FADE_FS);
     this.vao = gl.createVertexArray()!;
     this.qvao = gl.createVertexArray()!; this.qbuf = gl.createBuffer()!;
     gl.bindVertexArray(this.qvao); gl.bindBuffer(gl.ARRAY_BUFFER, this.qbuf);
@@ -621,8 +637,15 @@ export class CloudFrame {
     this.hdr = this.T.h1;
     this.cam30 = this.camAt(30.2);
   }
-  static async load(gl: GL, W: number, H: number, file: (p: string) => string, ch?: Chars): Promise<CloudFrame> {
+  static async load(gl: GL, W: number, H: number, file: (p: string) => string, ch?: Chars, opts?: {m32?: boolean | string}): Promise<CloudFrame> {
     const D = (await fetch(file('ch2final/cloud/cloud.json')).then((r) => r.json())) as CloudData;
+    let m32: M32 | null = null;
+    if (opts?.m32) {                                       // r32 block-in: the new rows replace the previz ones before anything reads them (cam30); a name picks a variant (m32_<name>.json)
+      const fn = `ch2final/cloud/m32_${typeof opts.m32 === 'string' ? opts.m32 : 'rider'}.json`;   // 定稿的是 rider（贴背跟坠）
+      m32 = (await fetch(file(fn)).then((r) => r.json())) as M32;
+      D.cam = m32.cam; D.bird = m32.bird; D.EASE_T = m32.ease_t;
+      if (m32.xf_t) D.XF_T = m32.xf_t;
+    }
     const [tx, atlas] = await Promise.all([loadBins(gl, D.tex, file('ch2final/cloud/')), loadImage(file('ch2final/dive/glyphs.png'))]);
     if (!ch) {
       const [CD, ...ims] = await Promise.all([fetch(file('ch2final/chars.json')).then((r) => r.json()),
@@ -630,7 +653,9 @@ export class CloudFrame {
       const [wingA, wingB, wingC, fold, foldA, finMed, finPar, finAlpha, glyph] = ims as TexImageSource[];
       ch = new Chars(gl, CD as CharsData, {wingA, wingB, wingC, fold, foldA, finMed, finPar, finAlpha, glyph});
     }
-    return new CloudFrame(gl, W, H, D, tx, ch, atlas);
+    const fr = new CloudFrame(gl, W, H, D, tx, ch, atlas);
+    fr.m32 = m32;
+    return fr;
   }
   private mrt(names: string[]) {
     const gl = this.gl, fb = gl.createFramebuffer()!;
@@ -998,8 +1023,9 @@ export class CloudFrame {
   private bird(c: CloudCam, t: number) {
     const gl = this.gl, k = this.W / 1920, b = this.birdAt(t);
     if (b.scale < 0.01) return;
-    // final30_cloud.top_pose: the back to the lens, the heading kept (until the landing)
-    const w = 1 - sstep(35.4, 35.9, t), V = nrm(sub(b.P, c.pos)), fv = dot(b.fw, V);
+    // final30_cloud.top_pose: the back to the lens, the heading kept (until the landing; m32: until the pull-out, so the banked turn shows)
+    const tp = this.m32 ? this.m32.top_pose : [35.4, 35.9];
+    const w = 1 - sstep(tp[0], tp[1], t), V = nrm(sub(b.P, c.pos)), fv = dot(b.fw, V);
     const f2 = nrm([b.fw[0] - fv * V[0], b.fw[1] - fv * V[1], b.fw[2] - fv * V[2]]);
     const fw = nrm([0, 1, 2].map((i) => b.fw[i] * (1 - w) + f2[i] * w)), up0 = nrm([0, 1, 2].map((i) => b.up[i] * (1 - w) - V[i] * w));
     const F_ = nrm(fw), Uo = sub(up0, F_.map((v) => v * dot(up0, F_))), U_ = nrm(Uo), X_ = cross(U_, F_);
@@ -1025,8 +1051,28 @@ export class CloudFrame {
     gl.uniform3i(p.u('uTL'), L.indexOf('ir_big'), L.indexOf('ir_mid'), L.indexOf('ir_nr'));
     gl.uniform2f(p.u('uRes'), W, H); gl.uniform2f(p.u('uVP'), vp[0], vp[1]); gl.uniform2f(p.u('uC'), CUT_C[0] * W, CUT_C[1] * H);
     gl.uniform1f(p.u('uK'), W / 1920); gl.uniform1f(p.u('uS'), 0); gl.uniform1f(p.u('uYF'), 0);
-    gl.uniform1f(p.u('uZ'), cutZoom(t, this.D.TC)); gl.uniform1f(p.u('uRh'), cutRhoH(t)); gl.uniform1i(p.u('uMode'), 1);
+    // m32: the hole opens from the first frame and the bank streams outward faster (no still frames in the cut)
+    const rh = this.m32 ? lerp(-0.45, 1.6, sstep(M32_CUT[0], M32_CUT[1], t)) : cutRhoH(t);
+    const zz = this.m32 ? 1.0 / (1.0 - 0.85 * Math.min(Math.max((t - this.D.TC + 0.02) / 0.10, 0.0), 1.0)) : cutZoom(t, this.D.TC);
+    gl.uniform1f(p.u('uZ'), zz); gl.uniform1f(p.u('uRh'), rh); gl.uniform1i(p.u('uMode'), 1);
     this.full(); this.blend('none');
+  }
+  /** r32 m32: one more layer of the cloud we fall through (the iris's two layers, zoomed by the distance travelled since it faded in) */
+  private scud(c: CloudCam, t: number, vp: [number, number], L: {t: number; z0: number; zb: number}) {
+    const a = sstep(L.t - 0.34, L.t - 0.12, t); if (a <= 0) return;
+    const s = this.camTravel(t) - this.camTravel(L.t - 0.34);
+    const zA = L.z0 / Math.max(L.z0 - s, 1e-3), zB = L.zb / Math.max(L.zb - s, 1e-3);
+    if (zA > 14 && zB > 14) return;
+    const gl = this.gl, k = this.W / 1920;
+    const layer = (mode: number, z: number, zb: number, dst: Target) => {
+      if (z > 14) return;
+      const p = this.P.iris; this.to(this.T.s1); this.blend('none'); gl.useProgram(p.p); this.camU(p, c); this.bind(p, [['uT256', this.tx.t256], ['uT128', this.tx.t128]]);
+      gl.uniform2f(p.u('uVP'), vp[0], vp[1]); gl.uniform1f(p.u('uZ'), z); gl.uniform1f(p.u('uK'), k); gl.uniform1i(p.u('uMode'), mode); this.full();
+      const pz = this.P.zoom; this.to(dst); gl.useProgram(pz.p); this.bind(pz, [['uSrc', this.T.s1.tex]]);
+      gl.uniform2f(pz.u('uRes'), this.W, this.H); gl.uniform2f(pz.u('uVP'), vp[0], vp[1]); gl.uniform1f(pz.u('uZB'), zb); this.full();
+      this.to(this.hdr); this.blend('over'); const pf = this.P.fade; gl.useProgram(pf.p); this.bind(pf, [['uSrc', dst.tex]]); gl.uniform1f(pf.u('uW'), a); this.full(); this.blend('none');
+    };
+    layer(0, zA, 0.06 + 0.10 * Math.min(1, (zA - 1) / 3), this.T.IA); layer(1, zB, 2.5 * 0.06, this.T.IB);
   }
   // ---------------------------------------------------------------- a sub-frame, a frame
   sub(t: number, stop = '') {
@@ -1043,9 +1089,10 @@ export class CloudFrame {
     if (stop === 'rays') return c;
     this.trail(c, tt); if (stop === 'trail') return c;
     if (tt < this.D.IRIS_END) this.iris(c, tt, vp);
+    if (this.m32) for (const L of this.m32.scud) this.scud(c, tt, vp, L);
     if (stop === 'iris') return c;
     this.bird(c, tt); if (stop === 'bird') return c;
-    if (tt < CUT_OPEN[1]) this.cut(tt, vp);
+    if (tt < (this.m32 ? M32_CUT[1] : CUT_OPEN[1])) this.cut(tt, vp);
     void k; return c;
   }
   render(t: number, grain: boolean, seed: number, nsub = 0, out?: Target) {

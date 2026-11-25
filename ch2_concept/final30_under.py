@@ -1574,7 +1574,7 @@ def cmd_parts(W_=960, H_=540):
         np.save(os.path.join(OUTD, 'parts_%05.2f_hdr.npy' % t), hdr.astype(np.float32)); np.save(os.path.join(OUTD, 'parts_%05.2f_fog.npy' % t), fog.astype(np.float32))
         print('parts %.2f' % t, flush=True)
 
-KEYS = {51.0: 'ch2_F8a_v9_clean.jpg', 52.9: 'ch2_F8r_clean.jpg', 54.0: 'ch2_F8b_v9_clean.jpg'}
+KEYS = {51.0: 'ch2_F8a_v9_clean.jpg', 52.9: 'ch2_F8r_clean.jpg', 54.0: 'old/ch2_F8b_v9_clean.jpg'}   # (r32: the round-30 key moved to old/; F8b v10 is the reads version)
 KEYD = os.path.join(HERE, '..', 'harness-rag-opening', 'concept', 'ch2', 'out')
 def cmd_cmp():
     import final30_cmp as CMP

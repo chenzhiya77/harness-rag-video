@@ -477,9 +477,11 @@ uniform sampler2D uBlur;
 uniform vec3 uCam;
 uniform vec2 uPan;
 uniform vec2 uFrameSize;
-uniform float uOut, uDepth, uHW, uHH, uK, uKW, uOpacity;   // uK: screen px per keyframe px on the plane; uKW: the edges' / glow's scale
+uniform float uOut, uDepth, uHW, uHH, uR, uK, uKW, uOpacity;   // uK: screen px per keyframe px on the plane; uKW: the edges' / glow's scale; uR: the corner radius (= uHH: the capsule)
 uniform vec2 uBC;
 uniform vec3 uTint, uEdgeC, uRingC, uGlowC, uEmC;
+uniform float uDim;       // how much the scene behind is darkened (the capsule: 0.30)
+uniform vec2 uWash;       // the warm wash: at the top, how much less at the bottom (the capsule: 0.20, 0.08)
 uniform int uEm;
 out vec4 o;
 float erfa(float x) {
@@ -494,8 +496,8 @@ void main() {
   float kk = uDepth - uCam.z;
   vec2 s = vec2(CX + ((p.x - CX) * kk + F * uCam.x) / uDepth, HOR + ((p.y - HOR) * kk - F * uCam.y) / uDepth);
   vec2 l = s - uBC;
-  vec2 qq = abs(l) - vec2(max(uHW - uHH, 0.0), 0.0);
-  float d = (length(max(qq, 0.0)) + min(max(qq.x, qq.y), 0.0) - uHH) * uK;   // screen px, < 0 inside
+  vec2 qq = abs(l) - vec2(max(uHW - uR, 0.0), max(uHH - uR, 0.0));
+  float d = (length(max(qq, 0.0)) + min(max(qq.x, qq.y), 0.0) - uR) * uK;   // screen px, < 0 inside
   float m = clamp(0.5 - d, 0.0, 1.0);
   float ring = clamp(d / uKW + 2.5, 0.0, 1.0) * m;
   if (uEm == 1) { o = vec4((ring * 0.3 + m * 0.05) * uEmC * uOpacity, 0.0); return; }
@@ -503,7 +505,7 @@ void main() {
   vec4 sc = texelFetch(uScene, ic, 0);
   vec3 col = mix(sc.rgb, texelFetch(uBlur, ic, 0).rgb, m);
   float v = clamp((l.y + uHH) / (2.0 * uHH), 0.0, 1.0);
-  col = col * (1.0 - m * 0.30) + uTint * (0.20 - 0.08 * v) * m;
+  col = col * (1.0 - m * uDim) + uTint * (uWash.x - uWash.y * v) * m;
   col += clamp(m - Phi((-d - 3.0 * uKW) / (9.0 * uKW)), 0.0, 1.0) * 0.18 * uEdgeC;
   col += ring * 0.6 * uRingC;
   col += clamp(Phi(-d / (22.0 * uKW)) - m, 0.0, 1.0) * 0.10 * uGlowC;
@@ -1159,6 +1161,9 @@ export class CampGL {
       gl.uniform2f(pb.u.uBC, b.c[0], b.c[1]);
       gl.uniform1f(pb.u.uHW, b.hw);
       gl.uniform1f(pb.u.uHH, b.hh);
+      gl.uniform1f(pb.u.uR, b.r ?? b.hh);       // r32: the answer board has its own corner radius; the capsule's is its half height
+      gl.uniform1f(pb.u.uDim, b.dim ?? 0.3);
+      gl.uniform2f(pb.u.uWash, b.wash ? b.wash[0] : 0.2, b.wash ? b.wash[1] : 0.08);
       gl.uniform1f(pb.u.uK, k);
       gl.uniform1f(pb.u.uKW, kw);
       gl.uniform1f(pb.u.uOpacity, b.opacity * op);

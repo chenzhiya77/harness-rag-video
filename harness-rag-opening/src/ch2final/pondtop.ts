@@ -576,6 +576,19 @@ type Inst = number[];                                         // box (4), A (4),
 type Blend = 'over' | 'overA' | 'add' | 'mulA' | 'max' | 'none';
 export const TOP_STAGES = ['water', 'stems', 'under', 'pool', 'young', 'little', 'floats', 'emis', 'stars', 'raised', 'lotus', 'ring', 'b707', 'bird', 'all'];
 
+/** r32 rider: smootherstep, and a per-field blend of two bird envs (w = weight of b; a field only one has falls back to 0 / the other's) */
+const s5top = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * t * (10 - 15 * t + 6 * t * t); };
+function lerpEnv(a: Record<string, unknown>, b: Record<string, unknown>, w: number): Record<string, number | number[]> {
+  const out: Record<string, number | number[]> = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[k], y = b[k];
+    if (Array.isArray(x) && Array.isArray(y)) out[k] = (x as number[]).map((v, i) => v * (1 - w) + (y as number[])[i] * w);
+    else if (typeof x === 'number' || typeof y === 'number') out[k] = (typeof x === 'number' ? x : 0) * (1 - w) + (typeof y === 'number' ? y : 0) * w;
+    else if (x != null) out[k] = x as number;
+  }
+  return out;
+}
+
 export class TopFrame {
   gl: GL; D: TopData; LD: LabelData; tx: Record<string, WebGLTexture>; ltx: Record<string, WebGLTexture>; rows: Float32Array; spr: Float32Array; W: number; H: number;
   air: PondFrame; post: Post; P: Record<string, Prog> = {}; vao: WebGLVertexArrayObject; ivao: WebGLVertexArrayObject; ibuf: WebGLBuffer;
@@ -633,9 +646,14 @@ export class TopFrame {
     await Promise.all(Object.keys(LD.sprites).map(async (n) => { ltx[n] = imageTexture(gl, await loadImage(file('ch2final/top/' + n + '.png'))); }));
     return new TopFrame(gl, W, H, D, LD, tx, ltx, cpu, air ?? (await PondFrame.load(gl, W, H, file)));
   }
+  /** r32 m32: rewrites the bird's columns (P 31–33, R 34–42) while it stands on the leaf; unset = the rows as exported */
+  birdOv: ((t: number, r: number[]) => number[]) | null = null;
+  /** r32 rider: the bird keeps the cloud stretch's glow (env = cloud.json bird_env) until t[0], loses it by t[1]; unset = F7's bird */
+  riderGlow: {env: Record<string, number | number[]>; t: [number, number]} | null = null;
   row(t: number) {
     const D = this.D, n = this.rows.length / D.row_w, i = Math.min(Math.max(Math.round(t * D.row_hz) - D.row_i0, 0), n - 1);
-    return Array.from(this.rows.subarray(i * D.row_w, (i + 1) * D.row_w));
+    const r = Array.from(this.rows.subarray(i * D.row_w, (i + 1) * D.row_w));
+    return this.birdOv ? this.birdOv(t, r) : r;
   }
   cam(r: number[]): CamM8 { return {O: [r[0], r[1], r[2]], f: [r[3], r[4], r[5]], r: [r[6], r[7], r[8]], u: [r[9], r[10], r[11]], F: r[12] * (this.H / 1080), W: this.W, H: this.H}; }
   startOf(c: number) { const B = this.D.beats; return B.HOPS[String(c)] ?? (c === 296 ? B.T_HOP2 : B.PRUNE[String(c)] ?? 0); }
@@ -938,12 +956,23 @@ export class TopFrame {
     const cu = {pos: [r[13], r[14], r[15]] as V3, f: [r[16], r[17], r[18]] as V3, r: [r[19], r[20], r[21]] as V3, u: [r[22], r[23], r[24]] as V3, F: c.F};
     A.ch.covA = true;
     const bP: V3 = [r[31], r[32], r[33]], bR = [[r[34], r[35], r[36]], [r[37], r[38], r[39]], [r[40], r[41], r[42]]];
-    A.ch.drawBird(A.t2, cu, {P: bP, R: bR, MU: r[43]}, {spread: r[44], tv: topView(cu, bP, bR)}, A.birdEnv, C.LK_UW as V3, A.bg, A.bs, A.rm, 4);
+    // r32 rider: the bird arrives with the cloud stretch's glow (its env, a key light that rides with the lens, a cyan halo) and loses it as it lands
+    const rg = this.riderGlow, wg = rg ? 1 - s5top(rg.t[0], rg.t[1], t) : 0;
+    let benv = A.birdEnv, blight = C.LK_UW as V3;
+    if (rg && wg > 0) {
+      benv = lerpEnv(A.birdEnv, rg.env, wg);
+      const kc = rg.env.key_cam as number[], lc = [0, 1, 2].map((i) => kc[0] * cu.r[i] + kc[1] * cu.u[i] - kc[2] * cu.f[i]);
+      const lw = (C.LK_UW as number[]).map((v, i) => v * (1 - wg) + lc[i] * wg), ln = Math.hypot(lw[0], lw[1], lw[2]) || 1;
+      blight = [lw[0] / ln, lw[1] / ln, lw[2] / ln];
+    }
+    A.ch.drawBird(A.t2, cu, {P: bP, R: bR, MU: r[43]}, {spread: r[44], tv: topView(cu, bP, bR)}, benv, blight, A.bg, A.bs, A.rm, 4);
     A.ch.covA = false;
     this.copy(A.t2.tex, this.hdr, false);
     this.to(this.cov); p = this.P.alpha; gl.useProgram(p.p); this.bind(p, [['uSrc', A.t2.tex]]); this.full();
     this.blur(this.cov.tex, A.rm, 6 * k + 0.67);
-    this.to(this.hdr); p = this.P.halo; gl.useProgram(p.p); this.bind(p, [['uCov', A.t2.tex], ['uCovB', A.rm.tex]]); gl.uniform3fv(p.u('uCol'), K['#FFC46B']); this.blend('add'); this.full();
+    this.to(this.hdr); p = this.P.halo; gl.useProgram(p.p); this.bind(p, [['uCov', A.t2.tex], ['uCovB', A.rm.tex]]);
+    gl.uniform3fv(p.u('uCol'), wg > 0 ? (K['#FFC46B'] as number[]).map((v) => v * (1 - wg)) : K['#FFC46B']); this.blend('add'); this.full();
+    if (wg > 0) { gl.uniform3fv(p.u('uCol'), (K['#7FE3FF'] as number[]).map((v) => v * 2.2 * wg)); this.full(); }
     this.blend('none');
     const GM: Inst[] = [];
     for (const [a_, r0, sz, amp, u] of D.goldm) {

@@ -163,6 +163,7 @@ void main() {
 const PAGE_FS = HEAD + `
 uniform sampler2D uCA, uEM, uG, uFrox; uniform mat3 uMi; uniform vec2 uRes; uniform float uD, uFade; uniform vec3 uTm;
 uniform ivec2 uG2; uniform int uNk; uniform float uTmax;
+uniform vec4 uSweep, uBlock;   // r32 reads (S9): the lantern's band (y, half, amp, block lit) and the answer block (y0, y1, x0, x1) in page px
 out vec4 o;
 float edge(int k) { return uTmax * pow(float(k) / float(uNk), 1.7); }
 vec3 slice(int k, vec2 s) {
@@ -195,7 +196,13 @@ void main() {
   int k = clamp(i - 1, 0, uNk - 1); float w = (d - edge(k)) / max(edge(k + 1) - edge(k), 1e-6);
   vec2 s = vec2((xx + 0.5) * float(uG2.x) / uRes.x - 0.5, (yy + 0.5) * float(uG2.y) / uRes.y - 0.5);
   vec3 fog = slice(k, s) * (1.0 - w) + slice(k + 1, s) * w;
-  o = vec4((ca.rgb * uTm + fog * ca.a * 0.6) * vis + em * vis, ca.a * vis);
+  if (uSweep.z > 0.0 || uSweep.w > 0.0) {         // (off: the exported sum, untouched)
+    float band = uSweep.z * exp(-pow((uv.y - uSweep.x) / uSweep.y, 2.0));
+    float blk = uSweep.w * smoothstep(uBlock.x - 12.0, uBlock.x + 12.0, uv.y) * (1.0 - smoothstep(uBlock.y - 12.0, uBlock.y + 12.0, uv.y))
+              * smoothstep(uBlock.z - 20.0, uBlock.z + 20.0, uv.x) * (1.0 - smoothstep(uBlock.w - 20.0, uBlock.w + 20.0, uv.x));
+    vec3 base = (ca.rgb * uTm + fog * ca.a * 0.6) * (1.0 + 0.9 * band + 0.55 * blk) + vec3(1.0, 0.82, 0.55) * ca.a * (0.10 * band + 0.06 * blk);
+    o = vec4(base * vis + em * (1.0 + 1.2 * blk) * vis, ca.a * vis);
+  } else o = vec4((ca.rgb * uTm + fog * ca.a * 0.6) * vis + em * vis, ca.a * vis);
 }`;
 
 // ---------------------------------------------------------------- the curves (final30_under.catmull_n / resample, numpy's arithmetic)
@@ -230,6 +237,8 @@ function resample(P: V[], n: number): [V[], number] {
 const roundHE = (x: number) => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; };   // Python round()
 
 export class UnderFx3 {
+  /** r32 reads (S9): the lantern sweeps the page (src/ch2r32/reads.ts s9Sweep); unset = as exported */
+  s9: ((t: number) => [number, number, number, number]) | null = null;
   gl: GL; D: HallSilk; tex: Record<string, WebGLTexture>;
   pSegs: Prog; pBlur: Prog; pPoly: Prog; pComp: Prog; pStar: Prog; pPage: Prog; vao: WebGLVertexArrayObject;
   M: {tex: WebGLTexture; fb: WebGLFramebuffer}[] = []; W = 0; H = 0; pts: WebGLTexture;
@@ -353,9 +362,10 @@ export class UnderFx3 {
     const fc = sstep(53.7, 54.0, t) * fade;
     if (fc > 0.002) {
       const lc = this.P2(c, lantP, W, H), hp = (x: number, y: number) => { const v = [0, 1, 2].map((i) => Hp[i][0] * x + Hp[i][1] * y + Hp[i][2]); return [v[0] / v[2], v[1] / v[2]]; };
-      const [ca, cb] = G.cone ?? [[40, 340], [720, 400]], hA = hp(ca[0], ca[1]), hB = hp(cb[0], cb[1]);   // r31: the answer page's lines (hall.json page.cone)
+      const sw = this.s9 ? this.s9(t) : null, c0 = G.cone ?? [[40, 340], [720, 400]];
+      const [ca, cb] = sw && sw[2] > 0.02 ? [[40, sw[0] - 45], [760, sw[0] + 55]] : c0, hA = hp(ca[0], ca[1]), hB = hp(cb[0], cb[1]);   // r31: the answer page's lines (hall.json page.cone); r32 reads: it sweeps down first
       this.poly([[lc[0] - 20 * k, lc[1] + 20 * k], [lc[0] + 30 * k, lc[1] - 10 * k], [hB[0], hB[1] - 40 * k], [hB[0], hB[1] + 60 * k], [hA[0], hA[1] + 60 * k]], 0);
-      this.blur(2, 22 * k + 1); this.comp(out, 3, hexlin('#FFD58E'), 0.045 * fc, 2, 2);
+      this.blur(2, 22 * k + 1); this.comp(out, 3, hexlin('#FFD58E'), 0.045 * fc * (sw ? 1 + 1.2 * sw[3] + 1.5 * sw[2] : 1), 2, 2);
     }
     // the page
     const xs = quad.map((q) => q[0]), ys = quad.map((q) => q[1]);
@@ -374,6 +384,8 @@ export class UnderFx3 {
     gl.uniformMatrix3fv(p.u('uMi'), false, [Mi[0][0], Mi[1][0], Mi[2][0], Mi[0][1], Mi[1][1], Mi[2][1], Mi[0][2], Mi[1][2], Mi[2][2]]);
     gl.uniform2f(p.u('uRes'), W, H); gl.uniform1f(p.u('uD'), dpage); gl.uniform1f(p.u('uFade'), fade); gl.uniform3fv(p.u('uTm'), K.SIG_T.map((s) => Math.exp(-s * dpage)));
     gl.uniform2i(p.u('uG2'), W2, H2); gl.uniform1i(p.u('uNk'), nk); gl.uniform1f(p.u('uTmax'), tmax);
+    const swp = this.s9 ? this.s9(t) : [0, 1, 0, 0], B9 = [300, 505, 45, 830];
+    gl.uniform4f(p.u('uSweep'), swp[0], swp[1], swp[2], swp[3]); gl.uniform4f(p.u('uBlock'), B9[0], B9[1], B9[2], B9[3]);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, x1 - x0, y1 - y0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
