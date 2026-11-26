@@ -16,7 +16,8 @@ SR = 48000
 W0, W1 = 41.3, 45.3
 rng = np.random.default_rng(3211)
 
-with wave.open(os.path.join(PUB, 'sfx_ch2_r32_rider.wav')) as w:
+WAV = os.environ.get('SFX_PUB', PUB)                     # r33: the wav chain can run in another folder
+with wave.open(os.path.join(WAV, 'sfx_ch2_r32_rider.wav')) as w:
     assert w.getframerate() == SR and w.getnchannels() == 2 and w.getsampwidth() == 2
     base = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, 2).astype(np.float64) / 32768.0
 kn = np.array(json.load(open(os.path.join(HERE, '..', 'src', 'ch2r32', 'timemap.json'), encoding='utf-8'))['knots'], float)
@@ -92,7 +93,7 @@ peak = np.max(np.abs(out[i0:i0 + n]))
 if peak > 0.98:
     seg_ = out[i0:i0 + n]; out[i0:i0 + n] = np.tanh(seg_ / peak * 1.2) / np.tanh(1.2) * 0.98
 pcm = np.clip(np.round(out * 32768), -32768, 32767).astype(np.int16)
-p_out = os.path.join(PUB, 'sfx_ch2_r32_s8.wav')
+p_out = os.path.join(WAV, 'sfx_ch2_r32_s8.wav')
 with wave.open(p_out, 'wb') as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
 same = np.array_equal(np.round(base[:i0] * 32768).astype(np.int16), pcm[:i0]) and np.array_equal(np.round(base[i0 + n:] * 32768).astype(np.int16), pcm[i0 + n:])

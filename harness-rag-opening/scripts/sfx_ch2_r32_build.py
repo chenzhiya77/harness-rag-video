@@ -4,12 +4,15 @@
   3. sfx_ch2_r32_s8.py     S8 加力量：起跳、俯冲的风、碰水                                          -> public/sfx_ch2_r32_s8.wav
   4. sfx_ch2_r32_final.py  S9 读页的声音、两处真的静、整条 −16 LUFS                                -> public/sfx_ch2_r32_final.wav（Ch2Animatic32 默认）
 用法（在 harness-rag-opening/ 下，要先有 out/events_ch2.json 或 out/events_ch2_r32.json）：python scripts/sfx_ch2_r32_build.py
+  第 33 轮收尾起默认是新的 S2（sfx_ch2_r32.py 里旧 S2 的旋律、星系的亮、钻石环置零，sfx_ch2_r32_s2.py 按新的拍子放回）；S2=0 是旧的 S2；
+  SFX_PUB=目录：整条链的 wav 读写那里（不动 public/）
 """
 import os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 env = dict(os.environ, PYTHONUTF8='1')
-for s in ('sfx_ch2_r32.py', 'sfx_ch2_r32_rider.py', 'sfx_ch2_r32_s8.py', 'sfx_ch2_r32_final.py'):
+S2 = os.environ.get('S2', '1') != '0'                    # r33 第 4 步: the S2 layer (sfx_ch2_r32_s2.py) between S8 and the final pass; S2=0 = the old S2
+for s in ('sfx_ch2_r32.py', 'sfx_ch2_r32_rider.py', 'sfx_ch2_r32_s8.py') + (('sfx_ch2_r32_s2.py',) if S2 else ()) + ('sfx_ch2_r32_final.py',):
     print('==', s, flush=True)
     r = subprocess.run([sys.executable, os.path.join('scripts', s)], cwd=os.path.join(HERE, '..'), env=env)
     if r.returncode: sys.exit(r.returncode)

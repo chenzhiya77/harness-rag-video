@@ -128,7 +128,7 @@ export class UnderFrame {
     if (!dbg.includes('nolant')) this.fx.lantern(this.outT, c, [r[44], r[45], r[46]], r[43], [r[47], r[48], r[49], r[50], r[51]]);
     if (!dbg.includes('nosilk')) this.fx3.silks(this.outT, c, t, this.U.g0!);
     if (this.s9glyphs && this.dive) this.dive.floatGlyphs(this.outT, c, this.s9glyphs(t, c));
-    const ri = Math.max(0, Math.min(this.fx.silt.length / (16 * this.D.silt_nb) - 1, Math.round((t - this.D.silt_t0) * this.D.silt_hz)));
+    const ri = Math.max(0, Math.min(this.fx.silt.length / (16 * this.D.silt_nb) - 1, (t - this.D.silt_t0) * this.D.silt_hz));   // r33: fractional row
     if (!dbg.includes('nosilt')) this.fx.siltPass(this.outT, c, ri, this.U.g0!, S.fx!, FRO_W, Math.round((FRO_W * H) / W), 24, 48, dbg.includes('siltfog0') ? 0 : 1);
     if (!dbg.includes('nobub')) this.fx.bubbles(this.outT, c, t);
     if (!dbg.includes('nobead')) this.fx5.draw(this.outT, c, t, r, this.U.g0!);       // the answer bead and its threads (58.0 s on)

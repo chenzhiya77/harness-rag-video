@@ -36,6 +36,7 @@ import {CLOUD_T0, CLOUD_T1, CloudFrame} from './cloudframe';
 import {WELL_T0, WELL_T1, WellFrame} from './wellframe';
 import {standOverride, topRiderOverride} from '../ch2r32/m32';
 import {s4RowOverride, s9CamOverride, s9Glyphs, s9Sweep} from '../ch2r32/reads';
+import {s2RowOverride, type S2Data} from '../ch2r32/s2';
 
 export const FINAL_T0 = 6.0;
 export const FINAL_T1 = 62.2;
@@ -44,7 +45,7 @@ const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
 
 /** time（第 32 轮）：直接给章节时间（重排的 animatic 用，Ch2Animatic32）；不传就是 帧号 = (t − 6) × 60，和原来逐像素一样
  *  m32（第 32 轮 · 30 s 出云俯冲的运动块面）：出云俯冲换成 m32.json 的镜头和鸟、几层碎云，S7 站着朝西、起跳前下蹲；不传和原来逐像素一样 */
-export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m32?: boolean | string; s8?: number; reads?: boolean}> = ({grain = true, dbg = '', time, m32 = false, s8 = 0, reads = false}) => {
+export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m32?: boolean | string; s8?: number; reads?: boolean; s2?: boolean; s2deep?: boolean; s2fx?: boolean}> = ({grain = true, dbg = '', time, m32 = false, s8 = 0, reads = false, s2 = false, s2deep = false, s2fx = false}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const t = time ?? FINAL_T0 + frame / fps;
@@ -126,6 +127,19 @@ export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m
         fx3.s9 = s9Sweep;
         und.camOv = s9CamOverride([0, 1, 2].map((i) => (PG.PC3[0][i] + PG.PC3[1][i] + PG.PC3[2][i] + PG.PC3[3][i]) / 4));
         und.s9glyphs = (tt, c) => s9Glyphs(tt, fx3.pageQuad(tt)[0], PG.W, PG.H, PG.west, c.pos);
+      }
+      if (s2) {                                                         // r33 第 2 步 (s2): S2 问题成星 as the ignite / chase / gather block-in (ch2_concept/m33_s2.py)
+        const S2 = (await fetch(staticFile('ch2final/s2/s2.json')).then((r) => r.json())) as S2Data;
+        const neb = nebRef.current!, prev = neb.rowOv, ov = s2RowOverride(S2);
+        neb.rowOv = prev ? (tt, r) => prev(tt, ov(tt, r)) : ov;
+        neb.slotEdges = S2.edges;
+        if (neb.open) neb.open = {...neb.open, dust: S2.dust, dust_far: S2.dust_far};   // the dust where the lens now flies (only the opening draws it)
+        if (s2fx && S2.fx && S2.wake && S2.dust_near)                  // r33 第 4 步 (s2fx): the wake, the near dust, the bow shock
+          neb.s2fx = {...S2.fx, wake: Float32Array.from(S2.wake), near: S2.dust_near};
+        if (s2deep) {                                                   // r33 第 3 步 (s2deep): the deep-space layers (ch2_concept/m33_s2_deep.py)
+          neb.appendDeep(await fetch(staticFile('ch2final/s2/deep.bin')).then((r) => r.arrayBuffer()));
+          if (S2.glow) neb.glow = S2.glow;
+        }
       }
       wellRef.current = await WellFrame.load(gl, width, height, staticFile, pondRef.current.ch);
       setReady(true);

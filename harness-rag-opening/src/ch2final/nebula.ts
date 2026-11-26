@@ -93,6 +93,56 @@ export interface NebRow {
   ln?: number[];
   q?: number[];
   qA?: number;
+  deep?: number;         // r33 s2deep: the weight of the deep-space particles appended to the galaxy (appendDeep) and of the glow; unset = 0
+  s2g?: number[];        // r33 s2 (src/ch2r32/s2.ts): the 13 words as (x, y, z, size gu, alpha) -- replaces final30_open.glyph_states
+  slot?: number[];       // r33 s2: the ring's per-character alpha over one repeat of the strip (17), with slotEdges
+  tn?: number;           // r33 s2: the row's new time (the wake's motes are born and age on it)
+  bow?: number;          // r33 s2fx: the bow shock's weight
+  wk?: number;           // r33 s2fx: the wake's weight
+  dnear?: number;        // r33 s2fx: the near dust's weight
+  hd?: number[];         // r33 s2fx: the planet's heading (unit), the bow shock's axis
+}
+
+/** r33 第 4 步 (s2fx, ch2_concept/m33_s2.py export): the planet's wake (motes born on its limb: x y z, vx vy vz gu/s, born, life -- new
+ *  time), a near layer of dust along the lens's path, and a thin bow shock ahead of it (paraboloid z = z0 − r²/2k round its heading) */
+export interface S2Fx {
+  wake: Float32Array;
+  near: number[][];
+  wake_amp: number;
+  wake_col: number[];
+  wake_tail?: number;    // s: each wake mote is drawn as the line it made over this long (head bright, tail fading)
+  near_amp: number;
+  near_col: number[];
+  bow: {z0: number; k: number; wid: number; back: number; col: number[]};
+}
+
+/** r33: a row between two exported rows (1/120 s apart). Every field is a number, a list of numbers or (band) an object of them:
+ *  blended linearly; the unit vectors (lens basis, ring frame, light) renormalised. A field only one of the two has, or lists of
+ *  different lengths, come from the nearer row. */
+const UNIT_KEYS = ['r', 'u', 'f', 'n', 'e1', 'e2', 'Lb'];
+function lerpVal(a: unknown, b: unknown, w: number): unknown {
+  if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * w;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length ? a.map((x, i) => lerpVal(x, b[i], w)) : w < 0.5 ? a : b;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const A = a as Record<string, unknown>, B = b as Record<string, unknown>, o: Record<string, unknown> = {};
+    for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+      if (k in A && k in B) o[k] = lerpVal(A[k], B[k], w);
+      else if (k in (w < 0.5 ? A : B)) o[k] = (w < 0.5 ? A : B)[k];
+    }
+    return o;
+  }
+  return w < 0.5 ? a : b;
+}
+function lerpRow(a: NebRow, b: NebRow, w: number): NebRow {
+  const o = lerpVal(a, b, w) as Record<string, unknown>;
+  for (const k of UNIT_KEYS) {
+    const v = o[k];
+    if (Array.isArray(v) && v.length === 3) {
+      const l = Math.hypot(v[0] as number, v[1] as number, v[2] as number);
+      if (l > 0.5 && l < 1.5) o[k] = (v as number[]).map((x) => x / l);
+    }
+  }
+  return o as unknown as NebRow;
 }
 
 export interface NebF3 {
@@ -111,6 +161,7 @@ export interface OpenData {
   glyphs: {x: number; y: number; halo: number[]; inner: number[]; body: number[]}[];
   strip_u: number[];
   dust: number[][];
+  dust_far?: number;     // r33 s2: the dust laid along the new path fades out with depth (half this .. this, gu); unset = as before
   nq: number;
   R: number;
   keys: Record<string, number>;
@@ -345,6 +396,70 @@ void main() {
     for (int i = 0; i < 3; i++) acc += shade(px + (vec2(float(i), float(j)) + 0.5) / 3.0);
   o = acc / 9.0;          // INTER_AREA down by ss; composited as hdr·(1 − A) + Cpm
 }`;
+/** r33 s2: the planet shader with the ring's characters lit one by one (uSlot over uSlotEdge, one repeat of the strip). A separate
+ *  program, used only while a row carries slot alphas, so the original compiles exactly as before (s2 off: the same pixels) */
+const PLANET_FS_SLOT = PLANET_FS.replace('uniform sampler2D uStrip;', 'uniform float uSlot[17];\nuniform float uSlotEdge[18];\nuniform sampler2D uStrip;').replace(
+  'bsm = tx.g * fac;',
+  'bsm = tx.g * fac;\n    { float ur = fract(u / uStripSize.x * 3.0), sa = 0.0;\n      for (int k = 0; k < 17; k++) if (ur >= uSlotEdge[k] && ur < uSlotEdge[k + 1]) sa = uSlot[k];\n      gsm *= sa; }',
+);
+/** r33 s2fx: the bow shock -- a thin glowing sheet on the paraboloid z = z0 − r²/(2k) round the planet's heading (z along it from the
+ *  centre), brightest at the apex (exp(−(z0 − z)/back)) and gone behind the centre plane. The sheet is a gaussian of half-width wid
+ *  in the (approximate) distance F/|∇F|, integrated along the ray exactly per segment (erf), so a grazing look is bright and nothing aliases;
+ *  the planet hides what is behind it. */
+const BOW_FS = `#version 300 es
+precision highp float;
+uniform vec3 uC, uR, uU, uF, uP, uA, uCol;
+uniform float uFoc, uW, uH, uRad, uZ0, uK, uWid, uBack;
+out vec4 o;
+float erfa(float x) {
+  float s = sign(x), a = abs(x), t = 1.0 / (1.0 + 0.3275911 * a);
+  return s * (1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-a * a));
+}
+float dist(vec3 X) {
+  vec3 q = X - uP; float z = dot(q, uA); vec3 rv = q - z * uA;
+  return (z + dot(rv, rv) / (2.0 * uK) - uZ0) / length(uA + rv / uK);
+}
+float bright(vec3 X) {
+  float z = dot(X - uP, uA);
+  return exp(-max(uZ0 - z, 0.0) / uBack) * smoothstep(-0.2 * uRad, 0.5 * uRad, z);
+}
+void main() {
+  vec2 s = vec2(gl_FragCoord.x - 0.5, uH - gl_FragCoord.y - 0.5);
+  vec3 d = normalize(uF + ((s.x - uW * 0.5) / uFoc) * uR - ((s.y - uH * 0.5) / uFoc) * uU);
+  vec3 oc = uC - uP;
+  float b = dot(oc, d), B = uZ0 + 2.5 * uRad, h = b * b - (dot(oc, oc) - B * B);
+  if (h <= 0.0) { o = vec4(0.0); return; }
+  h = sqrt(h);
+  float s0 = max(-b - h, 0.0), s1 = -b + h;
+  float hp = b * b - (dot(oc, oc) - uRad * uRad);
+  if (hp > 0.0) { float sp = -b - sqrt(hp); if (sp > 0.0) s1 = min(s1, sp); }
+  if (s1 <= s0) { o = vec4(0.0); return; }
+  const int N = 72;
+  float ds = (s1 - s0) / float(N), acc = 0.0;
+  vec3 X = uC + d * s0;
+  float d0 = dist(X), w0 = bright(X);
+  for (int i = 1; i <= N; i++) {
+    X = uC + d * (s0 + ds * float(i));
+    float d1 = dist(X), w1 = bright(X), dd = d1 - d0;
+    float seg = abs(dd) > 1e-4 * uWid ? 0.8862269 * uWid * (erfa(d1 / uWid) - erfa(d0 / uWid)) / dd * ds : exp(-(d0 * d0) / (uWid * uWid)) * ds;
+    acc += abs(seg) * 0.5 * (w0 + w1);
+    d0 = d1; w0 = w1;
+  }
+  o = vec4(uCol * (acc / uWid), 0.0);
+}`;
+/** r33 s2deep: the off-frame galaxy's light leaking in -- amp · exp(−(θ / σ)²), θ the angle between the pixel's ray and the core */
+const GLOW_FS = `#version 300 es
+precision highp float;
+uniform vec3 uR, uU, uF, uDir, uCol;
+uniform float uFoc, uW, uH, uSig, uAmp;
+out vec4 o;
+void main() {
+  vec2 s = vec2(gl_FragCoord.x - 0.5, uH - gl_FragCoord.y - 0.5);
+  vec3 d = normalize(uF + ((s.x - uW * 0.5) / uFoc) * uR - ((s.y - uH * 0.5) / uFoc) * uU);
+  float c = clamp(dot(d, uDir), -1.0, 1.0);
+  float th = acos(c) / uSig;
+  o = vec4(uCol * (uAmp * exp(-th * th)), 0.0);
+}`;
 const GLYPH_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uA, uS;   // the glyph atlas (R coverage, G halo, B inner glow) and the shadow (R)
@@ -462,6 +577,16 @@ export class Nebula {
   ns: number;
   ng: number;
   nd: number;
+  /** r33 s2deep: the galaxy's own counts; particles past them were appended (appendDeep) and are drawn only with the row's deep weight */
+  nsBase = 0;
+  ngBase = 0;
+  ndBase = 0;
+  /** r33 s2deep: the off-frame galaxy's light leaking in (a wide lobe round the core's direction, HDR after exposure), times the row's deep */
+  glow: {amp: number; sig: number; col: number[]} | null = null;
+  pGlow: Prog | null = null;
+  /** r33 s2fx: the wake, the near dust, the bow shock (only with S2 on; drawn with the opening's dust and after the planet) */
+  s2fx: S2Fx | null = null;
+  pBow: Prog | null = null;
   pSplat: Prog;
   pBlur: Prog;
   pUp: Prog;
@@ -470,6 +595,7 @@ export class Nebula {
   pStar: Prog;
   pMask: Prog;
   pPlanet: Prog;
+  pPlanetSlot: Prog | null = null;        // r33 s2 (PLANET_FS_SLOT), compiled on first use
   pArea: Prog;
   pAddW: Prog;
   pFinish: Prog;
@@ -537,6 +663,9 @@ export class Nebula {
     this.wb = new Float32Array(ns);
     this.sk = new Int32Array(ns);
     this.sn = new Int32Array(ns);
+    this.nsBase = this.ns;
+    this.ngBase = this.ng;
+    this.ndBase = this.nd;
 
     this.pSplat = program(gl, SPLAT_VS, SPLAT_FS, 'splat');
     this.pBlur = program(gl, VS_FULL, BLUR_FS, 'blur');
@@ -600,12 +729,46 @@ export class Nebula {
     }
   }
 
+  /** r33 s2deep (ch2_concept/m33_s2_deep.py -> public/ch2final/s2/deep.bin, galaxy.bin's layout): the stream, the far stars, the small
+   *  far galaxies, the far band and its lane, appended after the galaxy's own particles -- the same brush, times the row's deep weight */
+  appendDeep(buf: ArrayBuffer) {
+    const hd = new Uint32Array(buf, 0, 4), [ns2, ng2, nd2] = [hd[1], hd[2], hd[3]];
+    let off = 16;
+    const s2 = new Float32Array(buf, off, ns2 * 6);
+    off += ns2 * 24;
+    const g2 = new Float32Array(buf, off, ng2 * 7);
+    off += ng2 * 28;
+    const d2 = new Float32Array(buf, off, nd2 * 5);
+    const cat = (a: Float32Array, b: Float32Array) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+    this.stars = cat(this.stars.subarray(0, this.nsBase * 6), s2);
+    this.gas = cat(this.gas.subarray(0, this.ngBase * 7), g2);
+    this.dust = cat(this.dust.subarray(0, this.ndBase * 5), d2);
+    this.ns = this.nsBase + ns2;
+    this.ng = this.ngBase + ng2;
+    this.nd = this.ndBase + nd2;
+    const ns = this.ns;
+    this.sx = new Float32Array(ns); this.sy = new Float32Array(ns); this.ax = new Float32Array(ns); this.ay = new Float32Array(ns);
+    this.wr = new Float32Array(ns); this.wg = new Float32Array(ns); this.wb = new Float32Array(ns);
+    this.sk = new Int32Array(ns); this.sn = new Int32Array(ns);
+  }
+
   /** r32 reads (src/ch2r32/reads.ts): rewrites a row (S4's staggered matches, the arc round #02); unset = the rows as exported */
   rowOv: ((t: number, r: NebRow) => NebRow) | null = null;
+  /** r33 s2 (src/ch2r32/s2.ts): the strip's character edges over one repeat, for the rows' per-character ring alpha (slot) */
+  slotEdges: number[] | null = null;
   row(t: number): NebRow {
-    const D = this.D;
-    const i = Math.min(D.rows.length - 1, Math.max(0, Math.round((t - D.t0) / D.dt)));
-    return this.rowOv ? this.rowOv(t, D.rows[i]) : D.rows[i];
+    const D = this.D, n = D.rows.length;
+    // r33: between the two rows around t, not the nearest one. Under the r32 time map (x0.76-1.79 here) a 60 fps frame spans
+    // 1.5-3.6 rows of 1/120 s, so the nearest row stepped 1 / 2 / 3 rows unevenly (x0.89: every 4th-5th frame half a step).
+    // On a row (the 60 fps chapter: within 1e-3 of one) it is that row, so Chapter2 / Ch2Final render as before.
+    const f = Math.min(n - 1, Math.max(0, (t - D.t0) / D.dt)), k = Math.round(f);
+    let r: NebRow;
+    if (Math.abs(f - k) < 1e-3) r = D.rows[k];
+    else {
+      const i0 = Math.floor(f);
+      r = lerpRow(D.rows[i0], D.rows[Math.min(n - 1, i0 + 1)], f - i0);
+    }
+    return this.rowOv ? this.rowOv(t, r) : r;
   }
 
   private full(p: Prog) {
@@ -701,7 +864,8 @@ export class Nebula {
     const cnt = new Int32Array(K + 1);
     let nv = 0;
     const kw = r1.star_gain * Fs * Fs * ex;
-    for (let i = 0; i < this.ns; i++) {
+    const xw = r1.deep ?? 0, nsL = xw > 0 ? this.ns : this.nsBase, ngL = xw > 0 ? this.ng : this.ngBase, ndL = xw > 0 ? this.nd : this.ndBase;   // r33 s2deep
+    for (let i = 0; i < nsL; i++) {
       const o = i * 6;
       const px = S[o] - cx, py = S[o + 1] - cy, pz = S[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw;
@@ -714,7 +878,7 @@ export class Nebula {
       // threshold instead of switching off (final30_nebula.THIN_TAU)
       const hs = ((i * 2654435761) % 1000003) / 1000003;
       const zth = hs < pmin ? 0 : zt * Math.sqrt(hs);
-      const mth = zth <= 0 ? 1 : smooth(zth - thinDz / 2, zth + thinDz / 2, z);
+      const mth = i >= this.nsBase ? 1 : zth <= 0 ? 1 : smooth(zth - thinDz / 2, zth + thinDz / 2, z);
       if (!(mth > 0)) continue;
       const pa = S[o] - qx, pb = S[o + 1] - qy, pc = S[o + 2] - qz;
       const az = pa * z0x + pb * z0y + pc * z0w;
@@ -724,7 +888,7 @@ export class Nebula {
       const axx = W2 + (F0 * (pa * r0x + pb * r0y + pc * r0z)) / aden, ayy = H2 - (F0 * (pa * u0x + pb * u0y + pc * u0z)) / aden;
       // kept while either end of its streak is within the margin (final30_nebula.render_galaxy_e)
       if (!headIn && !(axx > -60 && axx < W + 60 && ayy > -60 && ayy < H + 60)) continue;
-      const w = (kw / (z * z + soft2)) * smooth(sn0, sn1, z) * mth;
+      const w = (kw / (z * z + soft2)) * smooth(sn0, sn1, z) * mth * (i >= this.nsBase ? xw : 1);
       const k = slice(z);
       const L = Math.hypot(bx - axx, by - ayy);
       let n = Math.ceil(L / 0.7);
@@ -754,7 +918,7 @@ export class Nebula {
       return lev < -1 ? 0 : Math.round((lev + 1) * 2);
     };
     let ngv = 0, ndv = 0;
-    for (let i = 0; i < this.ng; i++) {
+    for (let i = 0; i < ngL; i++) {
       const o = i * 7;
       const px = G[o] - cx, py = G[o + 1] - cy, pz = G[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw;
@@ -770,7 +934,7 @@ export class Nebula {
       gcnt[key + 1]++;
       ngv++;
     }
-    for (let i = 0; i < this.nd; i++) {
+    for (let i = 0; i < ndL; i++) {
       const o = i * 5;
       const px = Dd[o] - cx, py = Dd[o + 1] - cy, pz = Dd[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw;
@@ -812,13 +976,13 @@ export class Nebula {
       }
     }
     const gpos = gcnt.slice(0, K * NL), dpos = dcnt.slice(0, K * NL);
-    for (let i = 0; i < this.ng; i++) {
+    for (let i = 0; i < ngL; i++) {
       const key = gkey[i];
       if (key < 0) continue;
       const o = i * 7, li = key % NL, d = DOWN(SIG(li));
       const px = G[o] - cx, py = G[o + 1] - cy, pz = G[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw, den = lin ? px * fx + py * fy + pz * fz : z;
-      const w = (gg / (z * z)) * smooth(gn0, gn1, z) / (d * d);
+      const w = ((gg / (z * z)) * smooth(gn0, gn1, z) / (d * d)) * (i >= this.ngBase ? xw : 1);
       let p = (gBase + gpos[key]++) * 5;
       B[p++] = (W2 + (F * (px * rx + py * ry + pz * rz)) / den) / d;
       B[p++] = (H2 - (F * (px * ux + py * uy + pz * uz)) / den) / d;
@@ -826,7 +990,7 @@ export class Nebula {
       B[p++] = w * G[o + 4];
       B[p] = w * G[o + 5];
     }
-    for (let i = 0; i < this.nd; i++) {
+    for (let i = 0; i < ndL; i++) {
       const key = dkey[i];
       if (key < 0) continue;
       const o = i * 5, li = key % NL, d = DOWN(SIG(li));
@@ -835,7 +999,7 @@ export class Nebula {
       let p = (dBase + dpos[key]++) * 5;
       B[p++] = (W2 + (F * (px * rx + py * ry + pz * rz)) / den) / d;
       B[p++] = (H2 - (F * (px * ux + py * uy + pz * uz)) / den) / d;
-      B[p++] = ((Dd[o + 3] * kap) / (z * z)) * smooth(gn0, gn1, z) / (d * d);
+      B[p++] = (((Dd[o + 3] * kap) / (z * z)) * smooth(gn0, gn1, z) / (d * d)) * (i >= this.ndBase ? xw : 1);
       B[p++] = 0;
       B[p] = 0;
     }
@@ -949,7 +1113,8 @@ export class Nebula {
     this.rect(x0, y0, x1, y1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);         // hdr·(1 − A) + Cpm
-    const p = this.full(this.pPlanet);
+    const slotOn = !!(r.slot && this.slotEdges);
+    const p = this.full(slotOn ? (this.pPlanetSlot ??= program(gl, VS_FULL, PLANET_FS_SLOT, 'planet slot')) : this.pPlanet);
     const v3 = (n: string, v: number[]) => gl.uniform3f(p.u(n), v[0], v[1], v[2]);
     const nrm = (v: number[]) => {
       const l = Math.hypot(v[0], v[1], v[2]);
@@ -983,6 +1148,10 @@ export class Nebula {
     gl.uniform1f(p.u('uBlur'), r.ring_blur);
     gl.uniform1f(p.u('uBlur2'), this.strip2 ? r.ring_blur2 ?? 0 : 0);
     gl.uniform1f(p.u('uRingA'), (r.ring_a ?? 1) * (r.ring_in ?? 1));
+    if (slotOn) {                                          // r33 s2: one character per word as it lands
+      gl.uniform1fv(p.u('uSlot'), new Float32Array(r.slot!));
+      gl.uniform1fv(p.u('uSlotEdge'), new Float32Array(this.slotEdges!));
+    }
     this.tex(0, this.strip, p.u('uStrip'));
     this.tex(1, this.strip2 ?? this.strip, p.u('uStrip2'));
     gl.uniform2f(p.u('uStripSize'), D.ring_strip[1], D.ring_strip[0]);
@@ -1235,7 +1404,10 @@ export class Nebula {
     const items: [number, number[], number, number][] = [];
     const gop = r.gop ?? 0, qop = r.qop ?? 0;
     const ss = (a: number, b: number, x: number) => sstep(a, b, x);
-    if (gop > 1e-4 && t <= K.T_NEAR + 0.05) {
+    if (r.s2g) {                                   // r33 s2: the words overtaken, flung back and reeled into their slots (ch2_concept/m33_s2.word)
+      const g = r.s2g;
+      for (let k = 0; k * 5 + 4 < g.length; k++) if (g[k * 5 + 4] > 1e-4) items.push([k, [g[k * 5], g[k * 5 + 1], g[k * 5 + 2]], g[k * 5 + 3], g[k * 5 + 4]]);
+    } else if (gop > 1e-4 && t <= K.T_NEAR + 0.05) {
       const P = r.P, Pn = this.row(Math.min(t + 0.05, K.T_F1)).P;
       const nrm = (v: number[]) => { const l = Math.hypot(v[0], v[1], v[2]); return v.map((x) => x / l); };
       const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1296,7 +1468,7 @@ export class Nebula {
 
   /** r30 续 28 (final30_open.dust_at): the previz's dust as tiny soft points (σ by distance, half octaves), streaked; into hdr */
   private openDust(r1: NebRow, r0: NebRow, zmin: number, zmax: number, hdr: Target) {
-    const gl = this.gl, O = this.open!, amp = r1.dust ?? 0, {W, H} = this;
+    const gl = this.gl, O = this.open!, amp = r1.dust ?? 0, {W, H} = this, far = O.dust_far ?? 0;
     if (amp < 1e-4) return;
     const col = hexlin('#9FA8FF');
     const groups = new Map<number, number[]>();     // li -> flat (x, y, w) samples
@@ -1310,7 +1482,7 @@ export class Nebula {
       if (!g) groups.set(li, (g = []));
       for (let j = 0; j < n; j++) {
         const tt = (j + 0.5) / n;
-        g.push(x0 + tt * (x1 - x0), y0 + tt * (y1 - y0), amp / n);
+        g.push(x0 + tt * (x1 - x0), y0 + tt * (y1 - y0), (far > 0 ? amp * (1 - sstep(0.5 * far, far, z1)) : amp) / n);
       }
     }
     if (!groups.size) return;
@@ -1343,6 +1515,105 @@ export class Nebula {
     this.tex(0, this.E.tex, p.u('uSrc'));
     gl.uniform1f(p.u('uW'), 1);
     gl.uniform2f(p.u('uSize'), W, H);
+    this.draw();
+    gl.disable(gl.BLEND);
+  }
+
+  /** r33 s2fx: the near dust (static, along the lens's path) and the wake (motes born on the planet's limb, moving, fading with age),
+   *  drawn like openDust: a streak from where each was at t − shutter to where it is at t, the same soft brush */
+  private s2Motes(r1: NebRow, r0: NebRow, zmin: number, zmax: number, hdr: Target) {
+    const gl = this.gl, X = this.s2fx!, {W, H} = this;
+    const an = (r1.dnear ?? 0) * X.near_amp, aw = (r1.wk ?? 0) * X.wake_amp, t1 = r1.tn, t0 = r0.tn ?? r1.tn;
+    if (an < 1e-4 && (aw < 1e-4 || t1 === undefined)) return;
+    const groups = new Map<number, number[]>();      // li -> flat (x, y, r, g, b) samples
+    const put = (P1: number[], P0: number[], w0: number, col: number[], near: boolean, trail = false) => {
+      // trail: the wake mote's own path over wake_tail, seen from the lens now (a line in the world, head bright); else a shutter streak
+      const [x1, y1, z1] = this.project(r1, P1), [x0, y0, z0] = this.project(trail ? r1 : r0, P0);
+      if (!(z1 > 0.05 && z0 > 0.05 && z1 >= zmin && z1 < zmax && x1 > -40 && x1 < W + 40 && y1 > -40 && y1 < H + 40)) return;
+      // the near dust comes in out of nothing (no clump at the vanishing point) and is gone just before the lens; the wake is seen round
+      // the planet, not at the lens (that close, a streak is a long straight scratch across the frame)
+      const w = near ? w0 * (1 - sstep(1.3, 2.8, z1)) * sstep(0.35, 0.8, z1) : trail ? w0 * sstep(0.35, 0.75, z1) : w0;
+      if (w < 1e-5) return;
+      // the wake's trails are thin filaments (1 px), the near dust at most 2 px: the energy stays in a line you can see
+      const sig = trail ? 1.0 : Math.min(near ? 2.0 : 5.0, Math.max(0.6, ((0.0175 * r1.F) / z1) * 0.3));
+      const li = Math.round(2 * (Math.round(Math.log2(sig) * 2) / 2) + 2);
+      const n = Math.min(300, Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.7)));
+      let g = groups.get(li);
+      if (!g) groups.set(li, (g = []));
+      for (let j = 0; j < n; j++) {
+        const tt = (j + 0.5) / n, k = trail ? 3 * tt * tt : 1;      // the trail tapers: 3 tt² (mean 1), the head bright
+        g.push(x0 + tt * (x1 - x0), y0 + tt * (y1 - y0), (col[0] * w * k) / n, (col[1] * w * k) / n, (col[2] * w * k) / n);
+      }
+    };
+    if (an >= 1e-4) for (const P of X.near) put(P, P, an, X.near_col, true);
+    if (aw >= 1e-4 && t1 !== undefined) {
+      const A = X.wake;
+      for (let i = 0; i < A.length; i += 8) {
+        const tb = A[i + 6], life = A[i + 7], a1 = t1 - tb;
+        if (a1 < 0 || a1 > life) continue;
+        const a0 = Math.max(0, Math.min((t0 as number) - tb, a1 - (X.wake_tail ?? 0))), u = a1 / life;
+        const w = aw * sstep(0, 0.12, u) * (1 - u) * (1 - u);
+        if (w < 1e-5) continue;
+        put([A[i] + A[i + 3] * a1, A[i + 1] + A[i + 4] * a1, A[i + 2] + A[i + 5] * a1], [A[i] + A[i + 3] * a0, A[i + 1] + A[i + 4] * a0, A[i + 2] + A[i + 5] * a0], w, X.wake_col, false, (X.wake_tail ?? 0) > 0);
+      }
+    }
+    if (!groups.size) return;
+    let total = 0;
+    for (const g of groups.values()) total += g.length / 5;
+    this.ensure(total * 5);
+    const B = this.buf, ranges: [number, number, number][] = [];
+    let o = 0;
+    for (const [li, g] of [...groups.entries()].sort((a, b) => a[0] - b[0])) {
+      const d = DOWN(SIG(li)), a = o;
+      for (let k = 0; k < g.length; k += 5) {
+        const p = o * 5, s = 1 / (d * d);
+        B[p] = g[k] / d;
+        B[p + 1] = g[k + 1] / d;
+        B[p + 2] = g[k + 2] * s;
+        B[p + 3] = g[k + 3] * s;
+        B[p + 4] = g[k + 4] * s;
+        o++;
+      }
+      ranges.push([a, o, li]);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, B.subarray(0, o * 5), gl.STREAM_DRAW);
+    clear(gl, this.E);
+    for (const [a, b, li] of ranges) this.softGroup(a, b, li, false);
+    bindTarget(gl, hdr);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    const p = this.full(this.pAddW);
+    this.tex(0, this.E.tex, p.u('uSrc'));
+    gl.uniform1f(p.u('uW'), 1);
+    gl.uniform2f(p.u('uSize'), W, H);
+    this.draw();
+    gl.disable(gl.BLEND);
+  }
+
+  /** r33 s2fx: the bow shock (BOW_FS), additive on the finished planet */
+  private s2Bow(r: NebRow, hdr: Target) {
+    const w = r.bow ?? 0, X = this.s2fx!, B = X.bow, a = r.hd;
+    if (w < 1e-4 || !a) return;
+    const gl = this.gl, ps = r.ps ?? 1, p = this.full(this.pBow ??= program(gl, VS_FULL, BOW_FS, 'bow'));
+    bindTarget(gl, hdr);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform3f(p.u('uC'), r.C[0], r.C[1], r.C[2]);
+    gl.uniform3f(p.u('uR'), r.r[0], r.r[1], r.r[2]);
+    gl.uniform3f(p.u('uU'), r.u[0], r.u[1], r.u[2]);
+    gl.uniform3f(p.u('uF'), r.f[0], r.f[1], r.f[2]);
+    gl.uniform3f(p.u('uP'), r.P[0], r.P[1], r.P[2]);
+    gl.uniform3f(p.u('uA'), a[0], a[1], a[2]);
+    gl.uniform3f(p.u('uCol'), B.col[0] * w, B.col[1] * w, B.col[2] * w);
+    gl.uniform1f(p.u('uFoc'), r.F);
+    gl.uniform1f(p.u('uW'), this.W);
+    gl.uniform1f(p.u('uH'), this.H);
+    gl.uniform1f(p.u('uRad'), this.D.R * ps);
+    gl.uniform1f(p.u('uZ0'), B.z0 * ps);
+    gl.uniform1f(p.u('uK'), B.k * ps);
+    gl.uniform1f(p.u('uWid'), B.wid * ps);
+    gl.uniform1f(p.u('uBack'), B.back * ps);
     this.draw();
     gl.disable(gl.BLEND);
   }
@@ -1635,10 +1906,31 @@ export class Nebula {
     const r1 = this.row(t), r0 = this.row(t - this.D.shutter);
     const cur = this.galaxy(t, r1, r0);
     const hdr = this.O[cur];
+    const dw = r1.deep ?? 0;
+    if (this.glow && dw > 1e-4) {                                 // r33 s2deep: the galaxy's light leaking in from off-frame
+      const G = this.glow, p = this.full(this.pGlow ??= program(gl, VS_FULL, GLOW_FS, 'glow'));
+      bindTarget(gl, hdr);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      const l = Math.hypot(r1.C[0], r1.C[1], r1.C[2]);
+      gl.uniform3f(p.u('uR'), r1.r[0], r1.r[1], r1.r[2]);
+      gl.uniform3f(p.u('uU'), r1.u[0], r1.u[1], r1.u[2]);
+      gl.uniform3f(p.u('uF'), r1.f[0], r1.f[1], r1.f[2]);
+      gl.uniform3f(p.u('uDir'), -r1.C[0] / l, -r1.C[1] / l, -r1.C[2] / l);
+      gl.uniform3f(p.u('uCol'), G.col[0], G.col[1], G.col[2]);
+      gl.uniform1f(p.u('uFoc'), r1.F);
+      gl.uniform1f(p.u('uW'), W);
+      gl.uniform1f(p.u('uH'), H);
+      gl.uniform1f(p.u('uSig'), G.sig);
+      gl.uniform1f(p.u('uAmp'), G.amp * dw);
+      this.draw();
+      gl.disable(gl.BLEND);
+    }
     const opening = !!this.open && t < this.D.keys.T_F1 - 1e-9;    // r30 续 28
     const zP = (r1.P[0] - r1.C[0]) * r1.f[0] + (r1.P[1] - r1.C[1]) * r1.f[1] + (r1.P[2] - r1.C[2]) * r1.f[2];
     if (opening) {
       this.openDust(r1, r0, zP, 1e9, hdr);
+      if (this.s2fx) this.s2Motes(r1, r0, zP, 1e9, hdr);     // r33 s2fx: wake / near dust behind the planet
       bindTarget(gl, hdr);
       this.openGlyphs(t, r1, zP, true);
     }
@@ -1657,9 +1949,11 @@ export class Nebula {
     bindTarget(gl, hdr);
     this.planet(r1);
     if (opening) {
+      if (this.s2fx) this.s2Bow(r1, hdr);                     // r33 s2fx: the bow shock, on the finished planet
       bindTarget(gl, hdr);
       this.openGlyphs(t, r1, zP, false);
       this.openDust(r1, r0, 0.0, zP, hdr);
+      if (this.s2fx) this.s2Motes(r1, r0, 0.0, zP, hdr);     // r33 s2fx: wake / near dust in front of it
       bindTarget(gl, hdr);
       this.openStars(r1);
     }

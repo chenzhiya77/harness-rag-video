@@ -86,6 +86,11 @@ sub1("ev = json.load(open('out/events_ch2.json', encoding='utf-8'))", "ev = json
 # r32 reads (Ch2Animatic32 reads, default on; src/ch2r32/reads.ts): the three word pairs land 0.8 s apart, so do their bells
 # (each bell sounds at t + 0.1 j: 21.35 / 22.15 / 22.95 s, as each highlight lands); READS=0 keeps the old 20.7 s
 READS = os.environ.get('READS', '1') != '0'
+# r33 第 4 步: S2=1 (Ch2Animatic32 s2) -- the old S2's melody of words winding into the ring (old 7.72 s), the galaxy's shimmer (T_GAL) and the
+# diamond-ring bells (T_ECL1) are silenced here (their gain x 0, the noise still drawn, so nothing else moves); sfx_ch2_r32_s2.py puts them
+# back on the new S2's beats. SFX_PUB: the folder the wav goes to (default public/)
+S2K = 0.0 if os.environ.get('S2', '1') != '0' else 1.0           # default on since the round-33 close (Ch2Animatic32 s2 default on)
+SFX_PUB = os.environ.get('SFX_PUB', 'public')
 sub1("ev = json.load(open(EVENTS, encoding='utf-8'))", "ev = json.load(open(EVENTS, encoding='utf-8'))\nif READS: ev['sky']['pairs'] = [dict(p_, t=t_) for p_, t_ in zip(ev['sky']['pairs'], (21.35, 22.05, 22.75))]")
 sub1("DUR = float(ev['dur'])", "DUR = float(NEW_DUR)")
 sub1("TS = tt(DUR)", "TR = tt(DUR)\nTS = W_INV(TR)")
@@ -106,8 +111,13 @@ sub1("a == 66.6", "a0 == 66.6")
 sub1("    add(y, t_peak - rise, gain, pan)\n", "    add(y, float(W_INV(float(W_FWD(t_peak)) - rise)), gain, pan)\n")
 # master
 sub1("fade = (np.clip(TS / 0.25, 0, 1) * np.clip((DUR - TS) / 0.9, 0, 1))[:, None]", "fade = (np.clip(TR / 0.25, 0, 1) * np.clip((DUR - TR) / 0.9, 0, 1))[:, None]")
-sub1("with wave.open('public/sfx_ch2.wav', 'wb') as w:", "with wave.open('public/sfx_ch2_r32.wav', 'wb') as w:")
+sub1("with wave.open('public/sfx_ch2.wav', 'wb') as w:", "with wave.open(os.path.join(SFX_PUB, 'sfx_ch2_r32.wav'), 'wb') as w:")
+sub1("    add(bell(note(n + 12), 0.6, 0.2, 0.6), 7.72 + 0.032 * k, 0.018, np.sin(k * 0.9) * 0.6)", "    add(bell(note(n + 12), 0.6, 0.2, 0.6), 7.72 + 0.032 * k, 0.018 * S2K, np.sin(k * 0.9) * 0.6)")
+sub1("T('T_GAL'), 0.02, -0.4)", "T('T_GAL'), 0.02 * S2K, -0.4)")
+sub1("add(bell(note(98), 2.0, 0.9, 1.4), T('T_ECL1'), 0.035, 0.35)", "add(bell(note(98), 2.0, 0.9, 1.4), T('T_ECL1'), 0.035 * S2K, 0.35)")
+sub1("add(bell(note(105), 1.6, 0.6, 1.0), T('T_ECL1') + 0.03, 0.018, 0.35)", "add(bell(note(105), 1.6, 0.6, 1.0), T('T_ECL1') + 0.03, 0.018 * S2K, 0.35)")
+sub1("add(band(noise(1.2), 5000, 12000) * env(1.2, 0.01, 0.35), T('T_ECL1'), 0.02, 0.35)", "add(band(noise(1.2), 5000, 12000) * env(1.2, 0.01, 0.35), T('T_ECL1'), 0.02 * S2K, 0.35)")
 sub1("print('sfx_ch2 ok', DUR,", "print('sfx_ch2_r32 ok', DUR,")
 
 print('events:', EVENTS)
-exec(compile(src, 'scripts/sfx_ch2.py (re-timed)', 'exec'), {'NEW_DUR': NEW_DUR, 'W_INV': W_INV, 'W_FWD': W_FWD, 'EVENTS': EVENTS, 'READS': READS, '__name__': '__main__'})
+exec(compile(src, 'scripts/sfx_ch2.py (re-timed)', 'exec'), {'NEW_DUR': NEW_DUR, 'W_INV': W_INV, 'W_FWD': W_FWD, 'EVENTS': EVENTS, 'READS': READS, 'S2K': S2K, 'SFX_PUB': SFX_PUB, 'os': os, '__name__': '__main__'})

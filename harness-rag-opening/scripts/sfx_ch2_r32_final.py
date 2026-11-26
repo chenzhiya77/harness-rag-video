@@ -14,7 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PUB = os.path.join(HERE, '..', 'public')
 SR = 48000
 rng = np.random.default_rng(3241)
-with wave.open(os.path.join(PUB, 'sfx_ch2_r32_s8.wav')) as w:
+WAV = os.environ.get('SFX_PUB', PUB)                     # r33: the wav chain can run in another folder; S2=1 adds the S2 layer
+with wave.open(os.path.join(WAV, 'sfx_ch2_r32_s2.wav' if os.environ.get('S2', '1') != '0' else 'sfx_ch2_r32_s8.wav')) as w:
     assert w.getframerate() == SR and w.getnchannels() == 2 and w.getsampwidth() == 2
     mix = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, 2).astype(np.float64) / 32768.0
 n = len(mix); TN = np.arange(n) / SR
@@ -89,7 +90,7 @@ def measure(p):
     return I, TP, LRA
 
 
-p_out = os.path.join(PUB, 'sfx_ch2_r32_final.wav'); tmp = os.path.join(PUB, '_sfx_tmp.wav')
+p_out = os.path.join(WAV, 'sfx_ch2_r32_final.wav'); tmp = os.path.join(WAV, '_sfx_tmp.wav')
 write(out / max(1.0, np.max(np.abs(out)) / 0.98), tmp); I0, TP0, _ = measure(tmp)
 x = out / max(1.0, np.max(np.abs(out)) / 0.98) * 10 ** ((-16.0 - I0) / 20)
 for _ in range(4):

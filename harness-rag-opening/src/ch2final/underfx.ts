@@ -246,9 +246,12 @@ export class UnderFx {
     this.shape(out, 0, sx, sy, lk[1] * Hl, lk[3], WARM, la);
     this.shape(out, 1, sx, sy + Hl * 0.06, Hl * 1.25 * 0.62, 0.9, [0, 0, 0], la, 0.6, true);
   }
-  /** the silt puffs of table row i (final30_under.silt_draw), over out */
-  siltPass(out: Target, c: CamU, i: number, g0: WebGLTexture, frox: WebGLTexture, W2: number, H2: number, nk = 24, tmax = 48, fogK = 1) {
+  /** the silt puffs at table row fi (final30_under.silt_draw), over out. r33: fi is fractional -- the puffs are blended between
+   *  the two 1/120 s rows around it (the screen angle the short way round); within 1e-3 of a row it is that row as before */
+  siltPass(out: Target, c: CamU, fi: number, g0: WebGLTexture, frox: WebGLTexture, W2: number, H2: number, nk = 24, tmax = 48, fogK = 1) {
     const gl = this.gl, D = this.D, K = D.consts, nb = D.silt_nb, {w: W, h: H} = out, p = this.pSilt;
+    const nr = this.silt.length / (16 * nb), k = Math.round(fi), on = Math.abs(fi - k) < 1e-3;
+    const i = on ? k : Math.floor(fi), j = on ? k : Math.min(nr - 1, i + 1), w = on ? 0 : fi - i, qw = new Float32Array(16);
     bindTarget(gl, out); gl.useProgram(p.p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.silt_nz); gl.uniform1i(p.u('uNZ'), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g0); gl.uniform1i(p.u('uG'), 1);
@@ -257,7 +260,13 @@ export class UnderFx {
     gl.enable(gl.SCISSOR_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.vao);
     let n = 0;
     for (let b = 0; b < nb; b++) {
-      const q = this.silt.subarray((i * nb + b) * 16, (i * nb + b + 1) * 16);
+      let q = this.silt.subarray((i * nb + b) * 16, (i * nb + b + 1) * 16);
+      if (w > 0) {
+        const q1 = this.silt.subarray((j * nb + b) * 16, (j * nb + b + 1) * 16);
+        for (let m = 0; m < 16; m++) qw[m] = q[m] + (q1[m] - q[m]) * w;
+        qw[6] = q[6] + ((((q1[6] - q[6]) % 360) + 540) % 360 - 180) * w;      // the screen angle (deg) the short way
+        q = qw;
+      }
       // p3 R a st ang amt | n0 k1 k2 nmax | Lm3 -
       const R = q[3], a = q[4], st = q[5], ang = q[6], amt = q[7];
       if (a * amt <= 1e-4) continue;
