@@ -37,6 +37,8 @@ import {WELL_T0, WELL_T1, WellFrame} from './wellframe';
 import {standOverride, topRiderOverride} from '../ch2r32/m32';
 import {s4RowOverride, s9CamOverride, s9Glyphs, s9Sweep} from '../ch2r32/reads';
 import {s2RowOverride, type S2Data} from '../ch2r32/s2';
+import {s3Rows, type S3Data} from '../ch2r32/s3';
+import {m81Rows, type M81Data} from '../ch2r32/m81';
 
 export const FINAL_T0 = 6.0;
 export const FINAL_T1 = 62.2;
@@ -44,8 +46,10 @@ export const FINAL_FPS = 60;
 const SANS = '"Noto Sans SC", "Noto Sans CJK SC", sans-serif';
 
 /** time（第 32 轮）：直接给章节时间（重排的 animatic 用，Ch2Animatic32）；不传就是 帧号 = (t − 6) × 60，和原来逐像素一样
- *  m32（第 32 轮 · 30 s 出云俯冲的运动块面）：出云俯冲换成 m32.json 的镜头和鸟、几层碎云，S7 站着朝西、起跳前下蹲；不传和原来逐像素一样 */
-export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m32?: boolean | string; s8?: number; reads?: boolean; s2?: boolean; s2deep?: boolean; s2fx?: boolean}> = ({grain = true, dbg = '', time, m32 = false, s8 = 0, reads = false, s2 = false, s2deep = false, s2fx = false}) => {
+ *  m32（第 32 轮 · 30 s 出云俯冲的运动块面）：出云俯冲换成 m32.json 的镜头和鸟、几层碎云，S7 站着朝西、起跳前下蹲；不传和原来逐像素一样
+ *  s3fx（第 34 轮 · S3 穿旋臂的逆光，src/ch2r32/s3.ts；镜头是原来的）：不传和原来逐像素一样
+ *  m81（第 35 轮 · 星系换成 M81 的可见光版，src/ch2r32/m81.ts）：不传和原来逐像素一样 */
+export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m32?: boolean | string; s8?: number; reads?: boolean; s2?: boolean; s2deep?: boolean; s2fx?: boolean; s3fx?: boolean; m81?: boolean}> = ({grain = true, dbg = '', time, m32 = false, s8 = 0, reads = false, s2 = false, s2deep = false, s2fx = false, s3fx = false, m81 = false}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const t = time ?? FINAL_T0 + frame / fps;
@@ -67,7 +71,7 @@ export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m
     (async () => {
       const [D, gb, strip, glimpse, strip2, marks, HD, sparks, ui, FD, hf, mist, glyphs, OD, oglyphs, oshadow] = await Promise.all([
         fetch(staticFile('ch2final/neb.json')).then((r) => r.json()),
-        fetch(staticFile('ch2final/galaxy.bin')).then((r) => r.arrayBuffer()),
+        fetch(staticFile(m81 ? 'ch2final/m81/galaxy.bin' : 'ch2final/galaxy.bin')).then((r) => r.arrayBuffer()),   // r35 (m81): the new galaxy
         loadImage(staticFile('ch2final/ring_strip.png')),
         loadImage(staticFile('ch2final/glimpse.png')),
         loadImage(staticFile('ch2final/ring_strip2.png')),
@@ -84,9 +88,24 @@ export const Ch2Final: React.FC<{grain?: boolean; dbg?: string; time?: number; m
         loadImage(staticFile('ch2final/open/shadow.png')),
       ]);
       if (dead) return;
+      // r34 (s3fx): S3's backlight rim weight swapped into neb.json's rows before the nebula is built (ch2_concept/m34_s3.py)
+      const S3 = s3fx ? ((await fetch(staticFile('ch2final/s3/s3.json')).then((r) => r.json())) as S3Data) : null;
+      const ND0 = S3 ? s3Rows(D as NebData, S3) : (D as NebData);
+      // r35 (m81): the new galaxy's exposure, gas gain 1 (rows); F5's band exposure and gas gain; the dust per channel, the glows' fade
+      const M81 = m81 ? ((await fetch(staticFile('ch2final/m81/m81.json')).then((r) => r.json())) as M81Data) : null;
+      const ND = M81 ? m81Rows(ND0, M81) : ND0;
+      const FD0 = FD as FallData;
+      const FDm: FallData = M81 ? {...FD0, band_expo: M81.band_expo, band_look: {...FD0.band_look, gas_gain: M81.band_gas_gain}} : FD0;
+      if (dead) return;
       const gl = canvasRef.current!.getContext('webgl2', {antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance'})!;
-      nebRef.current = new Nebula(gl, D as NebData, gb, strip, glimpse, strip2, marks, {D: HD as HitData, sparks, ui}, {D: FD as FallData, hf, mist, glyphs},
+      nebRef.current = new Nebula(gl, ND, gb, strip, glimpse, strip2, marks, {D: HD as HitData, sparks, ui}, {D: FDm, hf, mist, glyphs},
         {D: OD as OpenData, glyphs: oglyphs, shadow: oshadow});
+      if (S3) nebRef.current.s3fx = S3.fx;                           // r34 (s3fx): S3's backlight rim
+      if (M81) {                                                      // r35 (m81)
+        nebRef.current.kRGB = M81.kappa_rgb;
+        nebRef.current.gasRes = M81.gas_res;
+        if (M81.lod) nebRef.current.lod = M81.lod;                    // r35 v4: near the lens the film's own stars (galaxy.bin 'GAG4')
+      }
       underRef.current = await UnderFrame.load(gl, width, height, staticFile);
       retRef.current = await RetFrame.load(gl, width, height, staticFile);
       const br = await Breach.load(gl, width, height, staticFile);      // r30 续 22: the breach and the crossing, shared

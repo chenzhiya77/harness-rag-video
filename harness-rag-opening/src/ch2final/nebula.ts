@@ -101,6 +101,7 @@ export interface NebRow {
   wk?: number;           // r33 s2fx: the wake's weight
   dnear?: number;        // r33 s2fx: the near dust's weight
   hd?: number[];         // r33 s2fx: the planet's heading (unit), the bow shock's axis
+  rimb?: number;         // r34 s3fx: the backlight rim's weight (PLANET_FS_RIM; S3Fx.rim)
 }
 
 /** r33 第 4 步 (s2fx, ch2_concept/m33_s2.py export): the planet's wake (motes born on its limb: x y z, vx vy vz gu/s, born, life -- new
@@ -114,6 +115,12 @@ export interface S2Fx {
   near_amp: number;
   near_col: number[];
   bow: {z0: number; k: number; wid: number; back: number; col: number[]};
+}
+
+/** r34 s3fx (ch2_concept/m34_s3.py export, src/ch2r32/s3.ts): S3 lit from behind (PLANET_FS_RIM) -- colour (times the row's lcol) × amp,
+ *  the limb power, the halo just outside the limb (width × R, amp), the fill kept on the face; per row times rimb */
+export interface S3Fx {
+  rim: {col: number[]; amp: number; pow: number; wid: number; halo: number; fillk: number};
 }
 
 /** r33: a row between two exported rows (1/120 s apart). Every field is a number, a list of numbers or (band) an object of them:
@@ -268,11 +275,12 @@ const COMP_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uOut;
 uniform sampler2D uE;
+uniform vec3 uK;        // r35 m81: the dust's optical depth per channel (kappa_rgb); (1, 1, 1) = as before
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 e = texelFetch(uE, p, 0);
-  float att = exp(-e.a);
+  vec3 att = exp(-e.a * uK);
   o = vec4(texelFetch(uOut, p, 0).rgb * att + e.rgb * sqrt(att), 1.0);
 }`;
 const GAUSS_FS = `#version 300 es
@@ -402,6 +410,22 @@ const PLANET_FS_SLOT = PLANET_FS.replace('uniform sampler2D uStrip;', 'uniform f
   'bsm = tx.g * fac;',
   'bsm = tx.g * fac;\n    { float ur = fract(u / uStripSize.x * 3.0), sa = 0.0;\n      for (int k = 0; k < 17; k++) if (ur >= uSlotEdge[k] && ur < uSlotEdge[k + 1]) sa = uSlot[k];\n      gsm *= sa; }',
 );
+/** r34 s3fx: the planet lit from behind -- chased from behind, the lens sees its night side, the light (the cluster ahead) behind it.
+ *  Light scattered forward at the limb: a thin rim just inside it (pow(1 − n·v, uBkP)) and a narrow halo just outside (exp(−(q − R) /
+ *  (uBkW R)) · uBkH), both stronger the more nearly the light is straight behind (d·L) and only where the limb is in the light (N·L);
+ *  the fill on the face is turned down (uFillK). A separate program, used only while a row carries rimb, so the original compiles as
+ *  before (s3fx off: the same pixels) */
+function swap(src: string, a: string, b: string): string {
+  if (src.split(a).length !== 2) throw new Error(`PLANET_FS_RIM: '${a.slice(0, 40)}' is not in PLANET_FS exactly once`);
+  return src.replace(a, b);
+}
+const PLANET_FS_RIM = swap(swap(swap(swap(PLANET_FS,
+  'uniform sampler2D uStrip;', 'uniform vec3 uBk;\nuniform float uBkP, uBkW, uBkH, uFillK;\nuniform sampler2D uStrip;'),
+  'col = alb * (diff * uLcol * 1.6 + fill * uFillAmp + 0.012);', 'col = alb * (diff * uLcol * 1.6 + fill * uFillAmp * uFillK + 0.012);'),
+  'col += sheen * SHEEN * 0.05 * (0.3 + wrap);',
+  'col += sheen * SHEEN * 0.05 * (0.3 + wrap);\n    { float fw = clamp(dot(d, uLb), 0.0, 1.0);\n      col += uBk * pow(clamp(1.0 - ndv, 0.0, 1.0), uBkP) * (0.3 + 0.7 * fw * fw) * ss(-0.3, 0.35, dot(N, uLb)); }'),
+  'Cpm += g * uRim;',
+  'Cpm += g * uRim;\n  if (q >= uRp) { vec3 nc = (cp - uP) / max(length(cp - uP), 1e-6); float fw = clamp(dot(d, uLb), 0.0, 1.0);\n    Cpm += uBk * (uBkH * exp(-(q - uRp) / (uBkW * uRp)) * (0.3 + 0.7 * fw * fw) * ss(-0.3, 0.35, dot(nc, uLb))); }');
 /** r33 s2fx: the bow shock -- a thin glowing sheet on the paraboloid z = z0 − r²/(2k) round the planet's heading (z along it from the
  *  centre), brightest at the apex (exp(−(z0 − z)/back)) and gone behind the centre plane. The sheet is a gaussian of half-width wid
  *  in the (approximate) distance F/|∇F|, integrated along the ray exactly per segment (erf), so a grazing look is bright and nothing aliases;
@@ -586,7 +610,32 @@ export class Nebula {
   pGlow: Prog | null = null;
   /** r33 s2fx: the wake, the near dust, the bow shock (only with S2 on; drawn with the opening's dust and after the planet) */
   s2fx: S2Fx | null = null;
+  /** r34 s3fx: S3's backlight rim (only with S3 effects on; rows carry rimb) */
+  s3fx: S3Fx | null = null;
+  /** r35 m81 (ch2_concept/m35_gal.py, public/ch2final/m81/): the dust dims each channel by its own factor (browner), and each glow of the
+   *  galaxy fades within a few of its own widths of the lens -- from gasRes[1]·k to gasRes[0]·k widths, k per glow (galaxy.bin 'GAG3');
+   *  defaults = as before */
+  kRGB: [number, number, number] = [1, 1, 1];
+  gasRes: [number, number] | null = null;
+  gasK: Float32Array | null = null;
+  /** r35 v4 m81 (galaxy.bin 'GAG4', m81.json lod): far and mid range = the M81 light, near the lens = the film's own stars. Per star a
+   *  mid-range gain (full inside lod.star[0] of depth, none beyond lod.star[1]) and a kind -- 0 plain, 1 an M81 star (fades out from
+   *  lod.fade[1] to lod.fade[0]), 2 a near-only star (full inside lod.near[0], gone at lod.near[1]); per glow a floor reached inside
+   *  lod.gas[0] (none beyond lod.gas[1]), r35 v5: a negative floor = a near-only glow (full inside lod.gas[0], gone beyond lod.gas[1]:
+   *  the film's own target glow). F5's band (the linear camera) is drawn without it, near-only stars and glows skipped. Unset = as before */
+  starG: Float32Array | null = null;
+  starKind: Uint8Array | null = null;
+  gasF: Float32Array | null = null;
+  /** r35 v7 m81 (galaxy.bin 'GAG6', lod.mid / gate / T): the arms 60-125 gu from the lens resolve into stars while the lens is far from the
+   *  target -- per star an extra gain term gB - 1 (window lod.mid), per glow a second floor (window lod.mid), both times a gate by the lens's
+   *  distance to lod.T (none within gate[0], full from gate[1] to gate[2], none beyond gate[3]); the star gain is then
+   *  1 + (g - 1)·nr·(1 - gate) + (gB - 1)·nr2·gate (m35_gal.py / concept.render_e). Not on F5's band.
+   *  r35 v9: star kind 3 = the floor (the film's own stars beyond M81's edge): gate·(1 - smooth(mid))·smooth(near), nothing without B */
+  starG2: Float32Array | null = null;
+  gasF2: Float32Array | null = null;
+  lod: {star: number[]; fade: number[]; near: number[]; gas: number[]; mid?: number[]; gate?: number[]; T?: number[]} | null = null;
   pBow: Prog | null = null;
+  pPlanetRim: Prog | null = null;         // r34 s3fx (PLANET_FS_RIM), compiled on first use
   pSplat: Prog;
   pBlur: Prog;
   pUp: Prog;
@@ -648,10 +697,44 @@ export class Nebula {
     const hd = new Uint32Array(galaxy, 0, 4);
     [this.ns, this.ng, this.nd] = [hd[1], hd[2], hd[3]];
     let off = 16;
-    this.stars = new Float32Array(galaxy, off, this.ns * 6);
-    off += this.ns * 24;
-    this.gas = new Float32Array(galaxy, off, this.ng * 7);
-    off += this.ng * 28;
+    const v7 = hd[0] === 0x36474147;            // r35 v7 'GAG6' (m81): as 'GAG4' + B's star gain term (9 floats) and glow floor (10 floats)
+    const v4 = hd[0] === 0x34474147 || v7;      // r35 v4 'GAG4' (m81): + per star gain and kind (8 floats), + per glow floor (9 floats)
+    if (v4) {
+      const sf = v7 ? 9 : 8;
+      const s8 = new Float32Array(galaxy, off, this.ns * sf);
+      this.stars = new Float32Array(this.ns * 6);
+      this.starG = new Float32Array(this.ns);
+      this.starKind = new Uint8Array(this.ns);
+      if (v7) this.starG2 = new Float32Array(this.ns);
+      for (let i = 0; i < this.ns; i++) {
+        for (let j = 0; j < 6; j++) this.stars[i * 6 + j] = s8[i * sf + j];
+        this.starG[i] = s8[i * sf + 6];
+        this.starKind[i] = s8[i * sf + 7];
+        if (v7) this.starG2![i] = s8[i * sf + 8];
+      }
+      off += this.ns * sf * 4;
+    } else {
+      this.stars = new Float32Array(galaxy, off, this.ns * 6);
+      off += this.ns * 24;
+    }
+    if (hd[0] === 0x33474147 || v4) {          // r35 'GAG3' (m81): each glow also carries its fade factor k (8 floats), kept apart
+      const nf = v7 ? 10 : v4 ? 9 : 8;
+      const g8 = new Float32Array(galaxy, off, this.ng * nf);
+      this.gas = new Float32Array(this.ng * 7);
+      this.gasK = new Float32Array(this.ng);
+      if (v4) this.gasF = new Float32Array(this.ng);
+      if (v7) this.gasF2 = new Float32Array(this.ng);
+      for (let i = 0; i < this.ng; i++) {
+        for (let j = 0; j < 7; j++) this.gas[i * 7 + j] = g8[i * nf + j];
+        this.gasK[i] = g8[i * nf + 7];
+        if (v4) this.gasF![i] = g8[i * nf + 8];
+        if (v7) this.gasF2![i] = g8[i * nf + 9];
+      }
+      off += this.ng * nf * 4;
+    } else {
+      this.gas = new Float32Array(galaxy, off, this.ng * 7);
+      off += this.ng * 28;
+    }
     this.dust = new Float32Array(galaxy, off, this.nd * 5);
     const ns = this.ns;
     this.sx = new Float32Array(ns);
@@ -865,11 +948,45 @@ export class Nebula {
     let nv = 0;
     const kw = r1.star_gain * Fs * Fs * ex;
     const xw = r1.deep ?? 0, nsL = xw > 0 ? this.ns : this.nsBase, ngL = xw > 0 ? this.ng : this.ngBase, ndL = xw > 0 ? this.nd : this.ndBase;   // r33 s2deep
+    // r35 v4 m81: the stars' LOD by depth (concept.render_e's lod / lod_fade / near_win); F5's band: near-only stars skipped, no LOD
+    const sKind = this.lod && this.starKind ? this.starKind : null, sG = this.starG, nsB = this.nsBase;
+    const [ls0, ls1] = this.lod?.star ?? [0, 1], [lf0, lf1] = this.lod?.fade ?? [0, 1], [ln0, ln1] = this.lod?.near ?? [0, 1];
+    // r35 v7 m81: B's weight at this camera by the lens's distance to the target (concept.render_e's lod_gate_win); off on F5's band
+    const lgt = this.lod?.gate, lT = this.lod?.T, [lm0, lm1] = this.lod?.mid ?? [0, 1];
+    let ga = 0;
+    if (this.lod?.mid && lgt && lT && !lin) {
+      const dT = Math.hypot(cx - lT[0], cy - lT[1], cz - lT[2]);
+      ga = smooth(lgt[0], lgt[1], dT) * (lgt.length >= 4 ? 1 - smooth(lgt[2], lgt[3], dT) : 1);
+    }
+    const sG2 = ga > 0 ? this.starG2 : null;
     for (let i = 0; i < nsL; i++) {
       const o = i * 6;
       const px = S[o] - cx, py = S[o + 1] - cy, pz = S[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw;
       if (!(z > zn)) continue;
+      let lw = 1;
+      if (sKind && i < nsB) {
+        const kd = sKind[i];
+        if (lin) {
+          if (kd >= 2) continue;
+        } else if (kd === 2) {
+          lw = 1 - smooth(ln0, ln1, z);
+          if (!(lw > 0)) continue;
+        } else if (kd === 3) {                  // r35 v9: the floor (the film's own outer stars): only with B's gate, inside B's window,
+          lw = ga > 0 ? ga * (1 - smooth(lm0, lm1, z)) * smooth(ln0, ln1, z) : 0;    // handing over to the near layer
+          if (!(lw > 0)) continue;
+        } else {
+          const g = sG![i];
+          if (sG2) {                            // r35 v7: blended with B's mid-range gain (window lod.mid) by the gate
+            const g2 = sG2[i];
+            lw = 1 + (g - 1) * (1 - smooth(ls0, ls1, z)) * (1 - ga) + (g2 !== 0 ? g2 * ga * (1 - smooth(lm0, lm1, z)) : 0);
+          } else if (g !== 1) lw = 1 + (g - 1) * (1 - smooth(ls0, ls1, z));
+          if (kd === 1) {
+            lw *= smooth(lf0, lf1, z);
+            if (!(lw > 0)) continue;
+          }
+        }
+      }
       const den = lin ? px * fx + py * fy + pz * fz : z;
       if (lin && !(den > 1e-3)) continue;
       const bx = W2 + (F * (px * rx + py * ry + pz * rz)) / den, by = H2 - (F * (px * ux + py * uy + pz * uz)) / den;
@@ -888,7 +1005,7 @@ export class Nebula {
       const axx = W2 + (F0 * (pa * r0x + pb * r0y + pc * r0z)) / aden, ayy = H2 - (F0 * (pa * u0x + pb * u0y + pc * u0z)) / aden;
       // kept while either end of its streak is within the margin (final30_nebula.render_galaxy_e)
       if (!headIn && !(axx > -60 && axx < W + 60 && ayy > -60 && ayy < H + 60)) continue;
-      const w = (kw / (z * z + soft2)) * smooth(sn0, sn1, z) * mth * (i >= this.nsBase ? xw : 1);
+      const w = (kw / (z * z + soft2)) * smooth(sn0, sn1, z) * mth * (i >= this.nsBase ? xw : 1) * lw;
       const k = slice(z);
       const L = Math.hypot(bx - axx, by - ayy);
       let n = Math.ceil(L / 0.7);
@@ -918,12 +1035,14 @@ export class Nebula {
       return lev < -1 ? 0 : Math.round((lev + 1) * 2);
     };
     let ngv = 0, ndv = 0;
+    const gNearBand = lin && this.lod ? this.gasF : null;       // r35 v5 m81: F5's band skips the near-only glows (negative floor)
     for (let i = 0; i < ngL; i++) {
       const o = i * 7;
       const px = G[o] - cx, py = G[o + 1] - cy, pz = G[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw;
       gkey[i] = -1;
       if (!(z > zn)) continue;
+      if (gNearBand && i < this.ngBase && gNearBand[i] < 0) continue;
       const den = lin ? px * fx + py * fy + pz * fz : z;
       if (lin && !(den > 1e-3)) continue;
       const gs = (G[o + 6] * Fs) / Math.max(z, 1e-3);
@@ -976,13 +1095,34 @@ export class Nebula {
       }
     }
     const gpos = gcnt.slice(0, K * NL), dpos = dcnt.slice(0, K * NL);
+    const gres = this.gasRes && this.gasK ? this.gasRes : null, gk = this.gasK;
+    const gfl = this.lod && !lin ? this.gasF : null, [lg0, lg1] = this.lod?.gas ?? [0, 1];    // r35 v4 m81: the glows' floors near the lens
+    const gf2 = ga > 0 ? this.gasF2 : null;     // r35 v7 m81: B's glow floors (only while the gate is on)
     for (let i = 0; i < ngL; i++) {
       const key = gkey[i];
       if (key < 0) continue;
       const o = i * 7, li = key % NL, d = DOWN(SIG(li));
       const px = G[o] - cx, py = G[o + 1] - cy, pz = G[o + 2] - cz;
       const z = px * zx + py * zy + pz * zw, den = lin ? px * fx + py * fy + pz * fz : z;
-      const w = ((gg / (z * z)) * smooth(gn0, gn1, z) / (d * d)) * (i >= this.ngBase ? xw : 1);
+      let w = ((gg / (z * z)) * smooth(gn0, gn1, z) / (d * d)) * (i >= this.ngBase ? xw : 1);
+      if (gfl && i < this.ngBase) {
+        const f = gfl[i];
+        if (f !== 1) {
+          const s = smooth(lg0, lg1, z);
+          w *= f >= 0 ? f + (1 - f) * s : 1 - s;     // r35 v5: a negative floor = a near-only glow (the film's own target glow)
+        }
+      }
+      if (gf2 && i < this.ngBase) {             // r35 v7: B's floor for the arms 60-125 gu from the lens, by the gate
+        const f2r = gf2[i];
+        if (f2r !== 1) {
+          const f2 = 1 - ga * (1 - f2r);
+          w *= f2 + (1 - f2) * smooth(lm0, lm1, z);
+        }
+      }
+      if (gres && i < this.ngBase) {            // r35 m81: an unresolved glow seen from a few of its widths gives way to the stars
+        const s = G[o + 6] * gk![i];
+        w *= smooth(gres[0] * s, gres[1] * s, z);
+      }
       let p = (gBase + gpos[key]++) * 5;
       B[p++] = (W2 + (F * (px * rx + py * ry + pz * rz)) / den) / d;
       B[p++] = (H2 - (F * (px * ux + py * uy + pz * uz)) / den) / d;
@@ -1038,6 +1178,7 @@ export class Nebula {
       const p = this.full(this.pComp);
       this.tex(0, this.O[cur].tex, p.u('uOut'));
       this.tex(1, this.E.tex, p.u('uE'));
+      gl.uniform3f(p.u('uK'), this.kRGB[0], this.kRGB[1], this.kRGB[2]);
       this.draw();
       cur = 1 - cur;
     }
@@ -1114,7 +1255,9 @@ export class Nebula {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);         // hdr·(1 − A) + Cpm
     const slotOn = !!(r.slot && this.slotEdges);
-    const p = this.full(slotOn ? (this.pPlanetSlot ??= program(gl, VS_FULL, PLANET_FS_SLOT, 'planet slot')) : this.pPlanet);
+    const RM = this.s3fx?.rim, rb = RM && !slotOn ? r.rimb ?? 0 : 0, rimOn = rb > 1e-4;   // r34 s3fx: lit from behind
+    const p = this.full(slotOn ? (this.pPlanetSlot ??= program(gl, VS_FULL, PLANET_FS_SLOT, 'planet slot'))
+      : rimOn ? (this.pPlanetRim ??= program(gl, VS_FULL, PLANET_FS_RIM, 'planet rim')) : this.pPlanet);
     const v3 = (n: string, v: number[]) => gl.uniform3f(p.u(n), v[0], v[1], v[2]);
     const nrm = (v: number[]) => {
       const l = Math.hypot(v[0], v[1], v[2]);
@@ -1151,6 +1294,14 @@ export class Nebula {
     if (slotOn) {                                          // r33 s2: one character per word as it lands
       gl.uniform1fv(p.u('uSlot'), new Float32Array(r.slot!));
       gl.uniform1fv(p.u('uSlotEdge'), new Float32Array(this.slotEdges!));
+    }
+    if (rimOn) {                                           // r34 s3fx: the rim and halo of light from behind, the fill turned down
+      const k = RM!.amp * rb, lc = r.lcol;                // in the light's own colour
+      gl.uniform3f(p.u('uBk'), RM!.col[0] * lc[0] * k, RM!.col[1] * lc[1] * k, RM!.col[2] * lc[2] * k);
+      gl.uniform1f(p.u('uBkP'), RM!.pow);
+      gl.uniform1f(p.u('uBkW'), RM!.wid);
+      gl.uniform1f(p.u('uBkH'), RM!.halo);
+      gl.uniform1f(p.u('uFillK'), 1 - (1 - RM!.fillk) * Math.min(1, rb));
     }
     this.tex(0, this.strip, p.u('uStrip'));
     this.tex(1, this.strip2 ?? this.strip, p.u('uStrip2'));

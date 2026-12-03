@@ -23,6 +23,8 @@ node_modules
 !/ch2_concept/out30/ch2_*
 # 第二章成片的星系数据（30 MB；cd ch2_concept && python final30_nebula.py export 重导，seed 11，每次逐字节一样）
 /harness-rag-opening/public/ch2final/galaxy.bin
+# 第 35 轮 M81 的星系（约 50 MB；cd ch2_concept && python m35_gal.py expo && python m35_gal.py export 重导；做法在 out25/tune/r32/s3/gal/gal7.py，不入库）
+/harness-rag-opening/public/ch2final/m81/galaxy.bin
 # 第 33 轮 S2 的深空层（5 MB；cd ch2_concept && python m33_s2.py export && python m33_s2_deep.py export 重导，固定 seed，每次一样）
 /harness-rag-opening/public/ch2final/s2/deep.bin
 # 第二章成片水下的贴图（约 38 MB；cd ch2_concept && python final30_under.py export && python final30_under.py export_shade 重导）
@@ -47,3 +49,8 @@ __pycache__/
 *.pkl
 *.log
 /recover/
+
+# local agent / env configs
+/.devin/
+.env
+.env.*

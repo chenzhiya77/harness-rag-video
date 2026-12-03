@@ -132,8 +132,11 @@ function s8Jolt(t: number): {dx: number; dy: number; s: number} {
  *  s8: S8 掠月的力量（第 11 步，Ch2Final 的 s8 = 50 / 70 mm 两档推拉变焦；0 关；用户挑了 50 mm，默认开），开着时画面带起跳、入水的震，声音用 sfx_ch2_r32_s8.wav；
  *  s2: 第 33 轮 · S2 问题成星「问号点火，收字成环」，镜头「跟着它飞」（src/ch2r32/s2.ts）；s2deep: 第 3 步的深空层；s2fx: 第 4 步的尾流、近处的尘、
  *  弓形光（后两样要 s2 开着）。用户「做收尾」后三样默认开；sfx_ch2_r32_final.wav 也按新的 S2 出（scripts/sfx_ch2_r32_build.py，S2=1 是默认；
- *  要和关掉 s2 的画面对照，用 S2=0 SFX_PUB=某个目录 另出一份） */
-export const Ch2Animatic32: React.FC<{tc?: boolean; subs?: boolean; pill?: boolean; gauge?: boolean; grain?: boolean; audio?: boolean; ans32?: boolean; m32?: boolean | string; s8?: number; reads?: boolean; s2?: boolean; s2deep?: boolean; s2fx?: boolean}> = ({
+ *  要和关掉 s2 的画面对照，用 S2=0 SFX_PUB=某个目录 另出一份）；
+ *  s3fx: 第 34 轮 · S3 穿旋臂的逆光（src/ch2r32/s3.ts；镜头是原来的：贴身镜头、近处的尘、共鸣用户看了都不要）；
+ *  m81: 第 35 轮 · 星系换成 M81 的可见光版（src/ch2r32/m81.ts，ch2_concept/m35_gal.py：v5 命中区域、v7 中距离的臂化成星、
+ *  v8 核球立起来和内盘加厚、v9 镜头下面的地面星和成串的粉结）。用户「做这一轮的收尾」（11-28）后 s3fx、m81 默认开 */
+export const Ch2Animatic32: React.FC<{tc?: boolean; subs?: boolean; pill?: boolean; gauge?: boolean; grain?: boolean; audio?: boolean; ans32?: boolean; m32?: boolean | string; s8?: number; reads?: boolean; s2?: boolean; s2deep?: boolean; s2fx?: boolean; s3fx?: boolean; m81?: boolean}> = ({
   tc = true,
   subs = true,
   pill = false,
@@ -147,6 +150,8 @@ export const Ch2Animatic32: React.FC<{tc?: boolean; subs?: boolean; pill?: boole
   s2 = true,
   s2deep = true,
   s2fx = true,
+  s3fx = true,
+  m81 = true,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -164,7 +169,7 @@ export const Ch2Animatic32: React.FC<{tc?: boolean; subs?: boolean; pill?: boole
         </Ch1Mute.Provider>
       ) : (
         <AbsoluteFill style={jolt}>
-          <Ch2Final grain={grain} time={tOld} m32={m32} s8={s8} reads={reads} s2={s2} s2deep={s2deep} s2fx={s2fx} />
+          <Ch2Final grain={grain} time={tOld} m32={m32} s8={s8} reads={reads} s2={s2} s2deep={s2deep} s2fx={s2fx} s3fx={s3fx} m81={m81} />
         </AbsoluteFill>
       )}
       {sub ? <Sub text={sub.text} o={win(t, sub.a, sub.b, 0.3, 0.3)} pill={pill} /> : null}

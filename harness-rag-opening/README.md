@@ -16,7 +16,7 @@
 | `Ch2Animatic` | 第二章「一问到底」整章 animatic（30fps · 68 s · 2040 帧，帧号 = 章节时间 × 30）：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 套 `Ch2Previz`，加字幕和时间码；见第 11 节。要 `GL=angle` | `public/sfx_ch2.wav`（临时音效） |
 | `Ch2Final` | 第二章 6–62.2 s 的成片（WebGL2，60fps · 3372 帧，帧号 = (t − 6) × 60）：运动跟预演、光色跟关键帧，每段有 Python 标准答案（`../ch2_concept/final30_*.py`）；见第 12 节。要 `GL=angle`，数据要先导 | — |
 | `Chapter2` | 第二章整章成片（60fps · 68 s · 4080 帧，帧号 = 章节时间 × 60）：0–6 s、62.2–68 s 挂 `Ch2Camp`，6–62.2 s 套 `Ch2Final`，字幕照 animatic；见第 12 节。要 `GL=angle` | `public/sfx_ch2.wav`（临时音效） |
-| `Ch2Animatic32` | 第 32 轮的重排 animatic（60fps · 70.9 s · 4255 帧；S8 变速以前是 73 s）：现在的成片（`Ch2Camp` + `Ch2Final`）按新时间表走，每一帧先把新时间换成旧章节时间（`src/ch2r32/timemap.json`，单调三次插值）再取画面；篝火段自己的动作另走真实时间。四句新字幕、左缘的深度计、时间码、重排的临时声音 `public/sfx_ch2_r32.wav`。props：`tc`、`subs`、`pill`、`gauge`、`grain`、`audio`、`ans32`、`m32`、`s8`、`reads`、`s2`、`s2deep`、`s2fx`。见第 13 节 |
+| `Ch2Animatic32` | 第 32 轮的重排 animatic（60fps · 70.9 s · 4255 帧；S8 变速以前是 73 s）：现在的成片（`Ch2Camp` + `Ch2Final`）按新时间表走，每一帧先把新时间换成旧章节时间（`src/ch2r32/timemap.json`，单调三次插值）再取画面；篝火段自己的动作另走真实时间。四句新字幕、左缘的深度计、时间码、重排的临时声音 `public/sfx_ch2_r32.wav`。props：`tc`、`subs`、`pill`、`gauge`、`grain`、`audio`、`ans32`、`m32`、`s8`、`reads`、`s2`、`s2deep`、`s2fx`、`s3fx`、`m81`。见第 13 节 |
 | `Ch2Chars` 等 | 开发合成：`Ch2Final` 各段的核对（`Ch2Chars` / `Ch2CharsTurn` 翠鸟和鱼，`Ch2Under`、`Ch2Pond`、`Ch2Top`、`Ch2Cloud`、`Ch2Well` 逐段出图，和 Python 标准答案逐像素比） | — |
 
 ```bash
@@ -320,6 +320,8 @@ TIMEOUT=240000 GL=angle FRAMES=660,2838,3888 COMP=Chapter2 PROPS='{"subs":false}
   - `s8` 是 S8 掠月的力量（第 11 步；`Ch2Animatic32` 默认 50，用户挑的那档；`Ch2Final` 默认 0 关；50 / 70 是推拉变焦的两档）：`Ch2Final` 换用 `public/ch2final/pond/rows_s8f50|70.bin.gz`（`../ch2_concept/m32_s8.py` 导出：鸟低头蓄力、回弹时张翅下扇再收成箭、镜头慢半拍、28 → 50 / 70 mm 的推拉变焦、出月亮收翅），起跳时画叶上甩起的水珠、碰水那 3 帧画闪光、水花放大（`s8f.json`，`dive.ts`）；画面在回弹、碰水时各震一下；临时声音换成 `public/sfx_ch2_r32_s8.wav`。俯冲的加速（0.85 → 1.79×）在时间表里（`s8_retime.py` 的 `DIVE_RAMP`），开关关着也生效
   - `reads` 是 S4 读切片、S9 读页不再停着（`src/ch2r32/reads.ts`；`Ch2Animatic32` 默认开，用户「Keep both」；`Ch2Final` 默认关）：S4 三条对词线 0.8 s 一条落下来、高亮跟着亮，镜头绕命中的星匀速转出 12°、推近 5 %，卡收起时转回来（`nebula.ts` 的 `rowOv`）；S9 马灯的光带从页顶扫到答案那几行、那几行亮起来，「莫贺延碛」四个字一个个浮起、飞进「西行」孔（借 `dive.ts` 的金字图集，`floatGlyphs`），镜头推近 8 %、绕页转 3°（`underframe.ts` 的 `camOv`、`underfx3.ts` 的 `s9`）。关着时逐像素和原来一样
   - `s2` / `s2deep` / `s2fx` 是第 33 轮的 S2 问题成星（`Ch2Animatic32` 默认开，`Ch2Final` 默认关）：`s2` 让 S2 退出时间表、按新时间取 `public/ch2final/s2/s2.json`（`../ch2_concept/m33_s2.py export`：问号点火、收字成环，镜头「跟着它飞」，光、抖、字的路径、环上一格一格亮；`src/ch2r32/s2.ts`）；`s2deep` 加深空的层（`../ch2_concept/m33_s2_deep.py export` → `public/ch2final/s2/deep.bin`，不入库，固定 seed 重导一样，要先导 `s2.json`；`nebula.ts` 的 `appendDeep`、`GLOW_FS`）；`s2fx` 加尾流、近处的尘、弓形光（`nebula.ts` 的 `s2Motes`、`s2Bow`）。三样关着时逐像素和原来一样；声音的 S2 层是 `scripts/sfx_ch2_r32_s2.py`
+  - `s3fx` 是第 34 轮的 S3 穿旋臂逆光（`Ch2Animatic32` 里第 35 轮收尾起默认开，`Ch2Final` 默认关；镜头是原来的）：`public/ch2final/s3/s3.json`（`../ch2_concept/m34_s3.py export`；照 `neb.json` 算，`neb.json` 重导以后要重跑）逐行给逆光的权重 `rimb`，在建星云之前换进 `neb.json` 的行（`src/ch2r32/s3.ts`）；星球在行里带着 `rimb` 时换用 `nebula.ts` 的 `PLANET_FS_RIM`：边上一圈亮边和薄光晕，颜色跟光走（暖），脸上的补光压暗。贴身的镜头、近处的尘、尾流、弓形光、共鸣试过，用户看了或者在原来的镜头上不成立，都不用（留在 `../ch2_concept/out25/tune/r32/s3/kept_A/`、`kept_res/`）。关着时逐像素和原来一样；开着时 S2、F1、F3 和 S3 前后都逐像素不变
+  - `m81` 是第 35 轮的星系换成 M81 的可见光版（`Ch2Animatic32` 里第 35 轮收尾起默认开，`Ch2Final` 默认关；镜头、星球、问题环、擦肩星、#02 / #07 都是原来的）：换用 `public/ch2final/m81/galaxy.bin`（`'GAG6'`：每颗星多中间距离的倍数、种类和 B 的一项，每个柔光多一个淡出的倍数、近处的下限和 B 的下限；不入库）和 `m81.json`（`../ch2_concept/m35_gal.py export`；照 `neb.json` 算，`neb.json` 重导以后要重跑），在建星云之前把这个星系重算的曝光换进 `neb.json` 的行、柔光不再加亮（`gas_gain` 1），F5 那条带的曝光和 `gas_gain` 也换掉（`src/ch2r32/m81.ts`）；`nebula.ts` 里尘按通道挡光（`kRGB`，褐色），每个柔光离镜头近了化成星点（`gasRes`、`gasK`）；远处和中间是 M81 的光，镜头近处换回原来片子自己的星（第 35 轮 v4：`m81.json` 的 `lod` 四个按深度的窗口，`nebula.ts` 的 `lod`；F5 那条带照旧），命中区域近看靠原来片子自己的星团光（v5：柔光的下限为负 = 只在近处亮），镜头离星团还远时离镜头 60–125 gu 的臂化成星（v7：`lod` 的 `mid` / `gate` / `T`，按镜头离星团的距离开关，F1 和 15.2 s 以后不变），核球立起来、内盘加厚（v8：只改 `galaxy.bin` 里粒子的位置），镜头下面的地面星（v9：星的种类 3，跟 B 的开关）和成串的粉结。星系的做法在 `../ch2_concept/out25/tune/r32/s3/gal/gal7.py`（不入库；用户给的 M81 照片定布局，颜色是眼睛看到的）。关着时逐像素和原来一样
 
 ```bash
 COMP=Ch2Animatic32 node scripts/render.mjs out/r32_animatic_0-71s.mp4                 # 整条（GL=angle，本机约 20 分钟）
@@ -330,7 +332,11 @@ python ../ch2_concept/m32_rider.py && python scripts/sfx_ch2_r32_rider.py       
 python ../ch2_concept/m32_s8.py && python scripts/sfx_ch2_r32_s8.py                   # S8 加力量（第 11 步块面）：空中那张表的两档（50 / 70 mm）、水珠和水花的参数，再叠它的临时声音
 RANGE=2440-2700 PROPS='{"s8":50}' COMP=Ch2Animatic32 node scripts/render.mjs out/r32_s8f50_40.7-45.0s.mp4   # 只渲 S8 那一段
 (cd ../ch2_concept && python m33_s2.py export && python m33_s2_deep.py export)        # S2 的数据（第 33 轮；有先后）
+(cd ../ch2_concept && python m34_s3.py export)                                       # S3 的逆光（第 34 轮；neb.json 重导以后要重跑）
+(cd ../ch2_concept && python m35_gal.py expo && python m35_gal.py export)            # M81 的星系（第 35 轮；曝光表约 8 分钟，neb.json 重导以后要重跑 export）
 python scripts/sfx_ch2_r32_build.py                                                  # 临时声音一条龙（新的 S2 是默认；S2=0 是旧的）
 RANGE=384-672 COMP=Ch2Animatic32 node scripts/render.mjs out/r33_s2_6.4-11.2s.mp4    # 只渲 S2 那一段
+RANGE=624-1068 COMP=Ch2Animatic32 node scripts/render.mjs out/r34_s3_rim_10.4-17.8s.mp4   # 只渲 S3 那一段（s3fx 默认开）
+RANGE=390-1460 COMP=Ch2Animatic32 node scripts/render.mjs out/r35_m81_6.5-24.3s.mp4    # 星系出现的那几段（m81 默认开；对照旧星系加 PROPS='{"m81":false,"s3fx":false}'）
 ```
 - 重导 `public/` 里的数据以后，复用的包（`BUNDLE=out/bundle_xxx`）里还是旧的那份——重新打包，或者把文件拷进包的 `public/`
