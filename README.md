@@ -1,4 +1,8 @@
 # 什么是 Harness RAG？—— 一场关于知识的旅程
+https://github.com/user-attachments/assets/d341be52-f6a9-4ad1-847b-3754988e9872
+
+https://github.com/user-attachments/assets/89b74d7f-94f9-4dc2-9948-9f3183363a86
+
 
 动画项目工作区：Remotion 成片工程 + 第二章概念帧的 Python 渲染脚本。
 
